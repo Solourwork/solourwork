@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#080b19"/>
+<meta name="description" content="霓虹疾跑：专属卡通角色、赛博朋克城市与60秒极限生存。"/>
+<title>霓虹疾跑 · NEON RUN</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main class="game" id="game" tabindex="-1">
+  <canvas id="scene" aria-label="赛博朋克三赛道跑酷场景"></canvas>
+  <div class="screen-edge"></div>
+  <header class="hud">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div><div class="wordmark">NEON<span>RUN</span></div><div class="brand-sub">霓虹疾跑</div></div>
+    </div>
+    <div class="timer-panel">
+      <div class="timer-label"><span class="live-light"></span> 生存挑战 <span class="timer-divider"></span> 倒计时</div>
+      <div class="timer" id="timer">01:00<span>.0</span></div>
+      <div class="timer-track"><div id="timerBar"></div></div>
+    </div>
+    <div class="stats">
+      <div class="stat speed-stat"><span>当前速度</span><div><b id="speed">60</b><small> KM/H</small></div><div class="speed-bars" id="speedBars"><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="stat distance-stat"><span>已跑距离</span><div><b id="distance">0</b><small> M</small></div></div>
+      <div class="stat coin-stat"><span>能量芯片</span><div><i class="chip-icon"></i><b id="coins">0</b></div></div>
+      <button id="pauseBtn" class="icon-button" aria-label="暂停游戏" title="暂停 / P"><span class="pause-icon"></span></button>
+    </div>
+  </header>
+  <div class="zone"><span class="zone-indicator"></span><span>霓虹城 · 第 07 区</span><span class="zone-line"></span></div>
+  <div class="velocity-note" id="velocityNote" aria-live="polite"></div>
+  <div class="lane-hud" aria-hidden="true"><i></i><i class="active"></i><i></i></div>
+  <footer class="controls">
+    <div class="controls-group"><div class="control-pair"><button class="key" data-action="left" aria-label="向左移动">←</button><button class="key" data-action="right" aria-label="向右移动">→</button></div><div class="control-label">变换赛道</div></div>
+    <div class="control-sep"></div>
+    <div class="controls-group speed-controls"><div class="control-pair"><button class="key" data-action="up" aria-label="加速">↑</button><button class="key" data-action="down" aria-label="减速">↓</button></div><div class="control-label">加速 / 减速</div></div>
+    <div class="control-sep pause-sep"></div>
+    <div class="controls-group pause-control"><button class="key key-text" data-action="pause" aria-label="暂停或继续">P</button><div class="control-label">暂停</div></div>
+    <div class="footer-best"><span>最佳生存</span><b id="best">00:00</b></div>
+  </footer>
+  <div class="vignette" id="vignette"></div>
+  <section class="overlay intro" id="intro">
+    <div class="menu-card">
+      <div class="menu-content">
+        <div class="eyebrow"><span></span> 60 秒极限挑战</div>
+        <h1>霓虹<span>疾跑</span></h1>
+        <div class="english-title">NEON SURVIVAL RUN</div>
+        <p>穿越未来霓虹之都。躲避障碍、穿梭于三条赛道，坚持 60 秒即可成功。</p>
+        <div class="brief-controls">
+          <div><span class="little-keys"><kbd>←</kbd><kbd>→</kbd></span><span>左右闪避</span></div>
+          <div><span class="little-keys"><kbd>↑</kbd><kbd>↓</kbd></span><span>调整速度</span></div>
+        </div>
+        <button class="primary start-button" id="startBtn"><span class="play-triangle"></span> 开始挑战</button>
+        <div class="menu-hint">按空格键也可开始</div>
+      </div>
+      <div class="character-showcase">
+        <div class="character-glow"></div>
+        <div class="character-ring"></div>
+        <img class="hero" src="./runner.webp" alt="根据你的头像创作的专属卡通跑酷主角"/>
+        <div class="character-caption"><span></span> 专属跑者</div>
+      </div>
+    </div>
+  </section>
+  <section class="overlay result hidden" id="result" aria-live="polite">
+    <div class="result-card">
+      <div class="result-symbol" id="resultSymbol"></div>
+      <div class="eyebrow" id="resultEyebrow">挑战结果</div>
+      <h2 id="resultTitle">挑战成功</h2>
+      <p id="resultMessage"></p>
+      <div class="result-stats">
+        <div><span>生存时长</span><b id="resultTime">60.0s</b></div>
+        <div><span>距离</span><b id="resultDistance">0m</b></div>
+        <div><span>芯片</span><b id="resultCoins">0</b></div>
+      </div>
+      <button id="retryBtn" class="primary">再次挑战</button>
+      <button id="homeBtn" class="secondary">返回主界面</button>
+    </div>
+  </section>
+  <section class="overlay result hidden" id="paused">
+    <div class="result-card pause-card"><div class="eyebrow">游戏已暂停</div><h2>稍作休息</h2><p>倒计时已停止，准备好就继续。</p><button class="primary" id="resumeBtn">继续挑战</button><button class="secondary" id="restartBtn">重新开始</button><button class="secondary" id="pauseHomeBtn">返回主界面</button></div>
+  </section>
+  <div class="countdown hidden" id="countdown"></div>
+  <div class="sr-only" id="status" role="status"></div>
+</main>
+<script type="module" src="./game.js"></script>
+</body>
+</html>
