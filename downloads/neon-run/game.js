@@ -1,4 +1,6 @@
 import {Race,FAR,DURATION,SPEEDS} from './engine.js';
+import {GameAudio} from './audio.js?v=2';
+const sound=new GameAudio();
 const $=id=>document.getElementById(id);
 const canvas=$('scene'),ctx=canvas.getContext('2d',{alpha:false}),race=new Race();
 const runner=new Image(),city=new Image();runner.src='./runner.webp';city.src='./city.webp';
@@ -13,10 +15,11 @@ function syncBest(){$('best').textContent=timeFormat(best)}
 syncBest();
 function resize(){DPR=Math.min(2,devicePixelRatio||1);W=canvas.clientWidth;H=canvas.clientHeight;canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
 window.addEventListener('resize',resize);resize();
-function start(){race.start();prevMode='running';visible(null);$('vignette').classList.remove('hit');$('status').textContent='挑战开始，60秒内躲避障碍！';$('game').focus({preventScroll:true});note('挑战开始！');updateHUD()}
-function home(){race.reset();prevMode='ready';visible('intro');$('vignette').classList.remove('hit');updateHUD();$('startBtn').focus()}
-function pause(){if(race.mode==='running'){race.pause();prevMode='paused';visible('paused');$('status').textContent='暂停';$('resumeBtn').focus()}else if(race.mode==='paused'){race.resume();prevMode='running';visible(null);$('game').focus({preventScroll:true});$('status').textContent='继续挑战'}updateHUD()}
+function start(){race.start();sound.start(race.level);prevMode='running';visible(null);$('vignette').classList.remove('hit');$('status').textContent='挑战开始，60秒内躲避障碍！';$('game').focus({preventScroll:true});note('挑战开始！');updateHUD()}
+function home(){sound.home();race.reset();prevMode='ready';visible('intro');$('vignette').classList.remove('hit');updateHUD();$('startBtn').focus()}
+function pause(){if(race.mode==='running'){race.pause();sound.pause();prevMode='paused';visible('paused');$('status').textContent='暂停';$('resumeBtn').focus()}else if(race.mode==='paused'){race.resume();sound.resume();prevMode='running';visible(null);$('game').focus({preventScroll:true});$('status').textContent='继续挑战'}updateHUD()}
 function result(){
+  sound.finish(race.mode);
   best=Math.max(best,race.elapsed);safeStorageSet(best);syncBest();
   const win=race.mode==='won',card=$('result').querySelector('.result-card');
   card.classList.toggle('win',win);card.classList.toggle('lose',!win);
@@ -31,15 +34,20 @@ function result(){
 function note(message){$('velocityNote').textContent=message;$('velocityNote').classList.add('show');noticeTime=now+1300}
 function action(a){
   if(a==='pause'){pause();return}
+  if(a==='mute'){toggleSound();return}
   if(race.mode!=='running')return;
   if(a==='left'||a==='right'){race.move(a==='left'?-1:1)}
-  if(a==='up'||a==='down'){const old=race.level;race.changeSpeed(a==='up'?1:-1);if(old!==race.level)note((a==='up'?'加速':'减速')+' · '+race.speed.km+' KM/H')}
+  if(a==='up'||a==='down'){const old=race.level;race.changeSpeed(a==='up'?1:-1);if(old!==race.level){sound.setLevel(race.level);note((a==='up'?'加速':'减速')+' · '+race.speed.km+' KM/H')}}
   updateHUD();
 }
-const mapping={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyP:'pause',Escape:'pause',KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down'};
+function syncSound(){const btn=$('soundBtn');btn.classList.toggle('muted',sound.muted);btn.setAttribute('aria-pressed',String(sound.muted));btn.setAttribute('aria-label',sound.muted?'打开声音':'关闭声音');btn.title=(sound.muted?'打开声音':'关闭声音')+' / M';$('soundLabel').textContent=sound.muted?'声音已关':'声音已开'}
+function toggleSound(){sound.setMuted(!sound.muted);syncSound()}
+syncSound();
+$('soundBtn').addEventListener('click',toggleSound);
+const mapping={KeyM:'mute',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyP:'pause',Escape:'pause',KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down'};
 window.addEventListener('keydown',e=>{
   const a=mapping[e.code];
-  if(a){e.preventDefault();if(e.repeat&&(a==='pause'||a==='left'||a==='right'))return;action(a);document.querySelectorAll('[data-action="'+a+'"]').forEach(b=>b.classList.add('pressed'))}
+  if(a){e.preventDefault();if(e.repeat&&(a==='pause'||a==='left'||a==='right'||a==='mute'))return;action(a);document.querySelectorAll('[data-action="'+a+'"]').forEach(b=>b.classList.add('pressed'))}
   if(e.code==='Space'){
     e.preventDefault();if(e.repeat)return;
     if(race.mode==='ready'||race.mode==='lost'||race.mode==='won')start();else if(race.mode==='paused')pause();

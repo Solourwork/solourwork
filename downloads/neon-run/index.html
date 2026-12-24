@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080b19"/>
 <meta name="description" content="霓虹疾跑：专属卡通角色、赛博朋克城市与60秒极限生存。"/>
 <title>霓虹疾跑 · NEON RUN</title>
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=2">
 </head>
 <body>
 <main class="game" id="game" tabindex="-1">
@@ -30,6 +30,10 @@
     </div>
   </header>
   <div class="zone"><span class="zone-indicator"></span><span>霓虹城 · 第 07 区</span><span class="zone-line"></span></div>
+  <button id="soundBtn" class="sound-button" type="button" aria-pressed="false" aria-label="关闭声音" title="关闭声音 / M">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3" fill="currentColor" stroke="none"/><path class="sound-wave" d="M15.5 9c1.7 1.7 1.7 4.3 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="sound-cross" d="m15.5 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+    <span id="soundLabel">声音已开</span><kbd>M</kbd>
+  </button>
   <div class="velocity-note" id="velocityNote" aria-live="polite"></div>
   <div class="lane-hud" aria-hidden="true"><i></i><i class="active"></i><i></i></div>
   <footer class="controls">
@@ -53,7 +57,7 @@
           <div><span class="little-keys"><kbd>↑</kbd><kbd>↓</kbd></span><span>调整速度</span></div>
         </div>
         <button class="primary start-button" id="startBtn"><span class="play-triangle"></span> 开始挑战</button>
-        <div class="menu-hint">按空格键也可开始</div>
+        <div class="menu-hint">按空格键也可开始 · 音乐随速度变化</div>
       </div>
       <div class="character-showcase">
         <div class="character-glow"></div>
@@ -84,6 +88,6 @@
   <div class="countdown hidden" id="countdown"></div>
   <div class="sr-only" id="status" role="status"></div>
 </main>
-<script type="module" src="./game.js"></script>
+<script type="module" src="./game.js?v=2"></script>
 </body>
 </html>
