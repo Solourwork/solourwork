@@ -1,6 +1,6 @@
-import {Race,FAR,DIFFICULTIES,CHALLENGES,OBSTACLES,ITEMS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=45';
-import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=45';
-import {createPlayerUI} from './player-ui.js?v=45';
+import {Race,FAR,BONUS_SECONDS,BONUS_CHIP,DIFFICULTIES,CHALLENGES,OBSTACLES,ITEMS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=50';
+import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=50';
+import {createPlayerUI} from './player-ui.js?v=50';
 import {GameAudio} from './audio.js?v=3';
 const sound=new GameAudio();
 const $=id=>document.getElementById(id);
@@ -15,7 +15,7 @@ selected.stage=Math.min(selected.stage,unlocked(selected));
 const canvas=$('scene'),ctx=canvas.getContext('2d',{alpha:false}),race=new Race(Math.random,selected);
 const images={};
 function preload(name){if(images[name])return images[name];const img=new Image();images[name]=img;img.src='./'+name;return img}
-for(const x of [...SKINS,...WORLDS])preload(x.img);
+for(const x of WORLDS)preload(x.img);
 for(const n of ['books.webp','shelf.webp','eraser.webp','case.webp','ruler.webp'])preload(n);
 let runner=preload(skinFor(active().skin).img),city=preload(worldFor(selected.stage).img);
 const bounds={};
@@ -38,7 +38,7 @@ function applyWorld(stage){
   const world=worldFor(stage);city=preload(world.img);$('stageScene').textContent=world.name;
   $('scenePreview').src='./'+world.img;$('scenePreview').alt=world.name+' 场景预览';
 }
-let lastPickup=0,flashTimeout=0;
+let lastPickup=0,lastBonusEvent=0,flashTimeout=0;
 let W=1,H=1,DPR=1,now=0,last=performance.now(),idle=0,prevMode=race.mode,noticeTime=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const overlayNames=['intro','result','paused','center'];
@@ -76,7 +76,7 @@ window.addEventListener('resize',resize);resize();
 function start(){
   if(playerUI.isOpen())return;
   selected.stage=Math.min(unlocked(selected),selected.stage);saveSelection();
-  race.start(selected);lastPickup=0;applyPlayer();applyWorld(selected.stage);sound.start(race.level,race.speed.km);prevMode='running';visible(null);
+  race.start(selected);lastPickup=0;lastBonusEvent=0;applyPlayer();applyWorld(selected.stage);sound.start(race.level,race.speed.km);prevMode='running';visible(null);
   $('vignette').classList.remove('hit');$('status').textContent='第 '+selected.stage+' 关，目标 '+targetLabel(selected)+'。';
   $('game').focus({preventScroll:true});note('第 '+selected.stage+' 关 · '+worldFor(selected.stage).name);syncBest();updateHUD()
 }
@@ -118,8 +118,9 @@ function action(a){
   if(a==='mute'){toggleSound();return}
   if(race.mode!=='running')return;
   if(a==='left'||a==='right'){race.move(a==='left'?-1:1)}
-  if(a==='jump')race.jump();
+  if(a==='jump'){if(race.inBonus)note('黑洞中仅可左右变道');else race.jump()}
   if(a==='ruler'||a==='bomb'){
+    if(race.inBonus){note('黑洞中无法使用道具');return}
     const result=race.useItem(a);
     if(result.ok){
       note(ITEMS[a].name+' · 清除 '+result.count+' 个障碍 +'+result.count*10+' 分');
@@ -174,7 +175,20 @@ function updateHUD(){
   [...document.querySelector('.lane-hud').children].forEach((b,i)=>b.classList.toggle('active',i===race.lane));
   $('pauseBtn').disabled=race.mode!=='running'&&race.mode!=='paused';
   for(const item of Object.keys(ITEMS)){
-    $(item+'Count').textContent=race.inventory[item];$(item+'Btn').disabled=race.mode!=='running'||race.inventory[item]===0;
+    $(item+'Count').textContent=race.inventory[item];$(item+'Btn').disabled=race.mode!=='running'||race.inBonus||race.inventory[item]===0;
+  }
+  const bonus=race.inBonus;
+  $('game').classList.toggle('bonus-active',bonus);
+  $('bonusBanner').classList.toggle('hidden',!bonus||race.mode==='lost'||race.mode==='paused');
+  if(bonus){
+    const t=Math.ceil(race.bonusRemaining*10-1e-8);
+    timer.innerHTML=timeFormat(Math.floor(t/10))+'<span>.'+t%10+'</span>';
+    timer.classList.remove('score-timer');timer.classList.toggle('critical',t<=30);
+    $('timerBar').style.width=(100*race.bonusRemaining/BONUS_SECONDS)+'%';
+    $('hudMode').textContent='疯狂积分';$('hudGoal').textContent='主关卡计时暂停 · 躲避红色炸弹';
+    $('zoneText').textContent=race.difficulty.name+' · 黑洞裂隙';$('zoneText').style.color='#e6b2ff';
+    $('bonusPoints').textContent='待结算 +'+race.bonus.points+' 分';
+    $('speed').textContent=Math.round(race.speed.km*1.18);
   }
 }
 function polygon(pts,fill,stroke=null,lw=1){ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke()}}
@@ -248,11 +262,19 @@ function drawObstacle(z,lane,kind){
   ctx.save();
   if(sprite?.complete&&sprite.naturalWidth){
     const [sx,sy,sw,sh]=bounds[obstacle.id]??[0,0,sprite.naturalWidth,sprite.naturalHeight];
-    const scale=Math.min(maxW/sw,maxH/sh),w=sw*scale,h=sh*scale;
+    const stack=obstacle.id==='eraser'||obstacle.id==='case';
+    const scale=Math.min(maxW/(sw*(stack?1.16:1)),maxH/(sh*(stack?1.82:1))),w=sw*scale,h=sh*scale;
     shadow(x,y,w,h,'#d44991');
     ctx.translate(x,y);if((kind+lane)%2)ctx.scale(-1,1);
     ctx.shadowColor='#f64b9566';ctx.shadowBlur=Math.min(11,p.scale*8);
-    ctx.drawImage(sprite,sx,sy,sw,sh,-w/2,-h,w,h);
+    if(stack){
+      // Three offset, staggered stationery items, stacked vertically as a coherent pile.
+      for(let i=0;i<3;i++){
+        const size=1-i*.065,dx=(i===1?.10:i===2?-.065:0)*w;
+        ctx.save();ctx.filter=i===1?'hue-rotate(35deg)':i===2?'hue-rotate(-28deg)':'none';
+        ctx.drawImage(sprite,sx,sy,sw,sh,-w*size/2+dx,-h*size-i*h*.43,w*size,h*size);ctx.restore();
+      }
+    }else ctx.drawImage(sprite,sx,sy,sw,sh,-w/2,-h,w,h);
   }else{
     // Readable perspective book stacks if the sprite is still loading.
     const w=maxW,h=maxH*.75,d=h*.10;
@@ -297,6 +319,43 @@ function drawPickup(z,lane,t,item){
   if(p.scale>.31){ctx.fillStyle='#f1f5ff';ctx.textAlign='center';ctx.font='800 '+Math.max(9,r*.52)+'px sans-serif';ctx.fillText(item==='ruler'?'教尺 · Q':'炸弹 · E',x,y-r*1.65)}
   ctx.restore();ellipse(x,p.y,r*.8,r*.16,item==='ruler'?'#f8bd574e':'#c75df34e');
 }
+function drawPortal(z,lane,t){
+  const p=project(z,lane);if(p.p<0||p.y>H+20)return;
+  const r=Math.max(5,Math.min(H*.105,p.half*.32)*p.scale*1.3),x=p.x,y=p.y-r*1.08;
+  ctx.save();
+  const glow=ctx.createRadialGradient(x,y,r*.2,x,y,r*1.5);glow.addColorStop(0,'#b784ff45');glow.addColorStop(.65,'#8f31f180');glow.addColorStop(1,'#6313ff00');ellipse(x,y,r*1.5,r*1.5,glow);
+  ellipse(x,y,r*.72,r*.83,'#05020d');
+  for(let i=0;i<5;i++){
+    ctx.beginPath();ctx.ellipse(x,y,r*(.76+i*.11),r*(.83+i*.105),t*.65+i*.3,0,Math.PI*(1.22+i*.12));ctx.strokeStyle=['#edccff','#b778fb','#834bfa','#6435d5','#ff5de6'][i];ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=r*.3;ctx.lineWidth=Math.max(.7,r*.08);ctx.stroke();
+  }
+  ctx.shadowBlur=0;
+  if(p.scale>.25){ctx.fillStyle='#ffe6ff';ctx.textAlign='center';ctx.font='800 '+Math.max(10,r*.34)+'px sans-serif';ctx.fillText('黑洞',x,y-r*1.25);ctx.font='700 '+Math.max(8,r*.22)+'px sans-serif';ctx.fillStyle='#dfa4ff';ctx.fillText('疯狂积分',x,y-r*.99)}
+  ctx.restore();ellipse(x,p.y,r*.85,r*.16,'#ac5dff88');
+}
+function drawBonusBomb(z,lane,t){
+  const p=project(z,lane);if(p.p<0||p.y>H+30)return;
+  const r=Math.max(4,Math.min(H*.058,p.half*.27)*p.scale*1.25),x=p.x,y=p.y-r*1.13;
+  ctx.save();const halo=ctx.createRadialGradient(x,y,r*.2,x,y,r*2);halo.addColorStop(0,'#ff446da0');halo.addColorStop(1,'#ff204000');ellipse(x,y,r*2,r*2,halo);
+  const spikes=[];for(let i=0;i<24;i++){const a=i*Math.PI/12+t*.4,rr=r*(i%2?1:1.3);spikes.push([x+Math.cos(a)*rr,y+Math.sin(a)*rr])}
+  polygon(spikes,'#761d40','#ff7892',Math.max(.6,r*.075));
+  const g=ctx.createRadialGradient(x-r*.36,y-r*.35,r*.1,x,y,r);g.addColorStop(0,'#ffb1bd');g.addColorStop(.22,'#ff4963');g.addColorStop(.7,'#bc173c');g.addColorStop(1,'#390a22');ellipse(x,y,r*.92,r*.92,g);
+  for(const k of [-1,1])line(x-r*.36,y+k*r*.36,x+r*.36,y-k*r*.36,'#fff5d5',Math.max(1,r*.16),r*.3);
+  if(p.scale>.25){ctx.fillStyle='#ffe4e7';ctx.textAlign='center';ctx.font='900 '+Math.max(10,r*.37)+'px sans-serif';ctx.fillText('致命炸弹',x,y-r*1.55)}
+  ctx.restore();ellipse(x,p.y,r*.95,r*.18,'#e83e5970');
+}
+function drawBonusSpace(t){
+  ctx.fillStyle='#0b061c';ctx.fillRect(0,0,W,H);
+  const g=ctx.createRadialGradient(cx,horizon,0,cx,horizon,Math.max(W,H)*.72);g.addColorStop(0,'#b771c4');g.addColorStop(.16,'#492274');g.addColorStop(.45,'#150c36');g.addColorStop(1,'#040311');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(let i=0;i<78;i++){
+    const a=i*2.39996+(reduced?0:t*.035),phase=(i*.117+(reduced?0:t*.35))%1;
+    const rr=(phase*phase)*Math.max(W,H)*.85;
+    const x=cx+Math.cos(a)*rr,y=horizon+Math.sin(a)*rr*.65;
+    const inner=rr*(.82-phase*.08);
+    line(cx+Math.cos(a)*inner,horizon+Math.sin(a)*inner*.65,x,y,i%3===0?'#ffbce0a8':'#9783ff9c',Math.max(.5,phase*2),phase*5);
+  }
+  const ring=Math.min(W,H)*.13;
+  for(let i=0;i<5;i++){const rr=ring*(.56+i*.30);ctx.beginPath();ctx.ellipse(cx,horizon,rr,rr*.54,0,0,Math.PI*2);ctx.strokeStyle='#d2a0ff'+(i%2?'50':'32');ctx.lineWidth=2;ctx.stroke()}
+}
 function drawEffect(){
   if(!race.effect)return;
   const {item,start,points}=race.effect,age=race.elapsed-start;
@@ -332,6 +391,23 @@ function drawRunner(t){
     polygon([[-h*.16,-h*.54],[h*.16,-h*.54],[h*.12,-h*.17],[-h*.12,-h*.17]],'#143650','#52eadc',2);line(-h*.05,-h*.2,-h*.1,0,'#34465e',h*.08);line(h*.05,-h*.2,h*.14,0,'#34465e',h*.08);
   }
   ctx.restore();
+  drawRankBadge(p.x,p.y-bob-lift,h);
+}
+function drawRankBadge(x,y,h){
+  const color=race.difficulty.color,rank=race.level,sz=Math.max(15,h*.105),xx=Math.max(sz*1.25,Math.min(W-sz*1.25,x-h*.51)),yy=y-h*.64;
+  ctx.save();ctx.translate(xx,yy);ctx.shadowColor=color;ctx.shadowBlur=8;
+  polygon([[0,-sz*1.08],[sz*.91,-sz*.62],[sz*.8,sz*.55],[0,sz*1.05],[-sz*.8,sz*.55],[-sz*.91,-sz*.62]],'#121830e8',color,Math.max(1,sz*.075));
+  ctx.shadowBlur=0;
+  if(rank===3){
+    polygon([[-sz*.62,-sz*.28],[-sz*.30,.12*sz],[0,-sz*.58],[sz*.3,.12*sz],[sz*.62,-sz*.28],[sz*.44,sz*.45],[-sz*.44,sz*.45]],color,'#fff0fc',sz*.04);
+    for(const a of [-.62,0,.62])ellipse(a*sz,a===0?-sz*.6:-sz*.3,sz*.10,sz*.10,'#fff5de');
+  }else{
+    polygon([[0,-sz*.65],[sz*.53,0],[0,sz*.56],[-sz*.53,0]],color,'#fff4db',sz*.045);
+    if(rank>0)polygon([[0,-sz*.4],[sz*.29,0],[0,sz*.3],[-sz*.29,0]],'#21395555','#fff9',sz*.045);
+    if(rank===2){line(-sz*.75,sz*.08,-sz*.53,sz*.36,color,sz*.07);line(sz*.75,sz*.08,sz*.53,sz*.36,color,sz*.07)}
+  }
+  ctx.font='800 '+Math.max(10,sz*.63)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='top';ctx.lineWidth=3;ctx.strokeStyle='#070b19';ctx.strokeText(race.difficulty.name,0,sz*1.1);ctx.fillStyle=color;ctx.fillText(race.difficulty.name,0,sz*1.1);
+  ctx.restore();
 }
 function drawStreaks(t,distance){
   if(reduced||race.mode!=='running')return;
@@ -346,7 +422,16 @@ function drawStreaks(t,distance){
   ctx.restore();
 }
 function render(t){
-  geometry();drawCity();
+  geometry();
+  if(race.inBonus){
+    drawBonusSpace(t);drawRoad(race.bonus.distance);
+    for(const r of [...race.bonus.rows].reverse()){
+      const z=r.at-race.bonus.distance;if(r.checked||z>FAR||z<-66)continue;
+      for(let lane=0;lane<3;lane++){if(lane===r.bomb)drawBonusBomb(z,lane,t);else drawCoin(z,lane,t)}
+    }
+    drawRunner(t);return;
+  }
+  drawCity();
   const running=race.mode==='running';
   const roadDistance=race.distance+(race.mode==='ready'?idle*35:0);
   drawRoad(roadDistance);
@@ -357,6 +442,7 @@ function render(t){
       for(const lane of r.blocked)drawObstacle(z,lane,r.kinds?.[lane]??0);
       if(!r.checked)drawPickup(z,r.safe,t,r.collectible);
     }
+    if(race.portal&&!race.portal.checked)drawPortal(race.portal.at-race.distance,race.portal.lane,t);
     drawStreaks(t,race.distance);
     drawEffect();drawRunner(t);
   }else{
@@ -368,15 +454,20 @@ function frame(ts){
   const dt=Math.min(.075,Math.max(0,(ts-last)/1000));last=ts;now=ts;
   if(race.mode==='ready')idle+=dt;
   if(race.mode==='running'){
-    const oldScore=race.score;race.step(dt);
+    const oldScore=race.score,oldBonus=race.bonus?.points||0;race.step(dt);
+    if(race.bonusEvent!==lastBonusEvent){
+      lastBonusEvent=race.bonusEvent;
+      if(race.inBonus&&race.mode==='running'){sound.setRate(1.44);note('黑洞开启 · 左右变道，保住10秒！');}
+      else if(race.mode!=='lost'){sound.setSpeed(race.speed.km);note('黑洞通过 · +' + race.bonus.points + ' 分已结算');}
+    }else if(race.inBonus&&race.bonus.points>oldBonus)note('+'+BONUS_CHIP+' 星核积分 · 待结算');
     if(race.pickupCounter!==lastPickup){
       lastPickup=race.pickupCounter;const p=race.lastPickup;note(p.full?ITEMS[p.item].name+' 已满 · +10 分':'获得 '+ITEMS[p.item].name+' · '+ITEMS[p.item].key+' 使用');
-    }else if(race.score>oldScore&&race.mode==='running')note('+'+(race.score-oldScore)+' 知识积分');
+    }else if(race.score>oldScore&&race.mode==='running'&&!(race.bonus&&!race.bonus.active&&race.bonus.elapsed===BONUS_SECONDS&&race.bonus.points===race.score-oldScore))note('+'+(race.score-oldScore)+' 知识积分');
   }
   if(race.mode!==prevMode){if(race.mode==='won'||race.mode==='lost')result();prevMode=race.mode;updateHUD()}
   hUpdate+=dt;if(hUpdate>.06){updateHUD();hUpdate=0}
   if(noticeTime&&ts>noticeTime){$('velocityNote').classList.remove('show');noticeTime=0}
-  render(race.mode==='running'?race.elapsed:race.mode==='ready'?idle:race.elapsed);
+  render(race.inBonus?race.bonus.elapsed:race.mode==='ready'?idle:race.elapsed);
   requestAnimationFrame(frame);
 }
 const playerUI=createPlayerUI({data,save:saveProfiles,settings:()=>selected,onChanged:()=>{

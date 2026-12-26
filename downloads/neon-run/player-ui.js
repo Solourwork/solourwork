@@ -1,12 +1,12 @@
-import {SKINS,skinFor,buySkin,makeProfile,ranking,mergeProfiles} from './profiles.js?v=45';
-import {DIFFICULTIES,CHALLENGES} from './engine.js?v=45';
+import {SKINS,SKIN_TIERS,BOX_SKINS,BOX_COST,SHARDS_NEEDED,drawShard,fuseSkin,skinFor,buySkin,makeProfile,ranking,mergeProfiles} from './profiles.js?v=50';
+import {DIFFICULTIES,CHALLENGES} from './engine.js?v=50';
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n||0).toLocaleString('zh-CN');
 const time=t=>{const s=Math.floor(t);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const el=(tag,cls,content)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(content!==undefined)e.textContent=content;return e};
 const avatar=(id,cls='')=>{const img=el('img',cls);img.src='./'+skinFor(id).img;img.alt='';return img};
 export function createPlayerUI({data,save,onChanged,onClose,settings}){
-  let panel='profile',open=false;
+  let panel='profile',open=false,filter='全部';
   const active=()=>data.profiles.find(p=>p.id===data.active)||data.profiles[0];
   function msg(message,error=false){$('centerMessage').textContent=message;$('centerMessage').classList.toggle('error',error)}
   function persist(message=''){
@@ -14,7 +14,7 @@ export function createPlayerUI({data,save,onChanged,onClose,settings}){
     msg(ok?message:'无法写入浏览器存储，请立即导出档案备份。',!ok);
   }
   function select(id){if(data.active===id)return;data.active=id;persist('已切换到 '+active().name)}
-  function selectPage(p){panel=p;document.querySelectorAll('[data-panel]').forEach(b=>{const on=b.dataset.panel===p;b.classList.toggle('active',on);b.setAttribute('aria-current',on?'page':'false')});document.querySelectorAll('[data-page]').forEach(e=>e.classList.toggle('hidden',e.dataset.page!==p));$('centerTitle').textContent={profile:'玩家档案',shop:'皮肤商店',rank:'本机排行榜'}[p];msg('');render()}
+  function selectPage(p){panel=p;document.querySelectorAll('[data-panel]').forEach(b=>{const on=b.dataset.panel===p;b.classList.toggle('active',on);b.setAttribute('aria-current',on?'page':'false')});document.querySelectorAll('[data-page]').forEach(e=>e.classList.toggle('hidden',e.dataset.page!==p));$('centerTitle').textContent={profile:'玩家档案',shop:'皮肤商店',box:'星核盲盒',rank:'本机排行榜'}[p];msg('');render()}
   function renderProfile(p){
     const list=$('profileList');list.replaceChildren();
     for(const other of data.profiles){
@@ -31,19 +31,44 @@ export function createPlayerUI({data,save,onChanged,onClose,settings}){
       tr.append(challenge,el('td',h.won?'record-win':'record-loss',h.won?'通过':'失败'),el('td','',h.seconds<60?h.seconds.toFixed(1)+'s':time(h.seconds)),el('td','',fmt(h.score)),el('td','record-points','+'+fmt(h.earned)));history.append(tr);
     }
   }
-  function renderShop(p){
-    const grid=$('skinGrid');grid.replaceChildren();
-    for(const skin of SKINS){
-      const equipped=p.skin===skin.id,owned=p.skins.includes(skin.id),afford=p.wallet>=skin.price;
-      const card=el('article','skin-card'+(equipped?' equipped':''));card.style.setProperty('--skin-color',skin.color);
-      const art=el('div','skin-art');art.append(avatar(skin.id),el('span','skin-status',equipped?'已装备':owned?'已拥有':'待解锁'));
-      const body=el('div','skin-content');body.append(el('h3','',skin.name),el('p','',skin.desc),el('div','skin-price',owned?(skin.price===0?'免费':'永久拥有'):fmt(skin.price)+' 积分'));
-      const b=el('button',equipped||!owned&&!afford?'cannot-buy':owned?'mini-secondary':'mini-primary',equipped?'当前装备':owned?'装备皮肤':afford?'兑换并装备':'还差 '+fmt(skin.price-p.wallet)+' 分');
-      b.type='button';b.disabled=equipped||(!owned&&!afford);b.setAttribute('aria-label',skin.name+' · '+b.textContent);
-      b.addEventListener('click',()=>{const result=buySkin(p,skin.id);if(result.ok)persist(skin.name+' · '+result.reason);else msg(result.reason,true)});
-      body.append(b);card.append(art,body);grid.append(card);
-    }
+  function skinCard(p,skin){
+    const equipped=p.skin===skin.id,owned=p.skins.includes(skin.id),afford=!skin.box&&p.wallet>=skin.price;
+    const card=el('article','skin-card tier-'+SKIN_TIERS.indexOf(skin.tier)+(equipped?' equipped':''));card.style.setProperty('--skin-color',skin.color);
+    const art=el('div','skin-art'),img=avatar(skin.id);img.loading='lazy';
+    art.append(img,el('span','skin-status',equipped?'已装备':owned?'已拥有':'待解锁'),el('span','skin-tier',skin.tier));
+    const body=el('div','skin-content');body.append(el('h3','',skin.name),el('p','',skin.desc),el('div','skin-price',owned?(skin.price===0&&!skin.box?'免费':'永久拥有'):skin.box?'星核盲盒专属':fmt(skin.price)+' 积分'));
+    const label=equipped?'当前装备':owned?'装备皮肤':skin.box?'碎片合成解锁':afford?'兑换并装备':'还差 '+fmt(skin.price-p.wallet)+' 分';
+    const b=el('button',equipped||!owned&&!afford?'cannot-buy':owned?'mini-secondary':'mini-primary',label);
+    b.type='button';b.disabled=equipped||(!owned&&!afford);b.setAttribute('aria-label',skin.name+' · '+label);
+    b.addEventListener('click',()=>{const result=buySkin(p,skin.id);if(result.ok)persist(skin.name+' · '+result.reason);else msg(result.reason,true)});
+    body.append(b);card.append(art,body);return card;
   }
+  function renderShop(p){
+    const filters=$('shopFilters');filters.replaceChildren();
+    for(const name of ['全部',...SKIN_TIERS.slice(0,-1),'已拥有']){
+      const b=el('button','shop-filter'+(filter===name?' active':''),name);b.type='button';b.setAttribute('aria-pressed',String(filter===name));
+      b.onclick=()=>{filter=name;renderShop(p)};filters.append(b);
+    }
+    const skins=SKINS.filter(s=>filter==='已拥有'?p.skins.includes(s.id):!s.box&&(filter==='全部'||s.tier===filter));
+    $('shopCount').textContent=skins.length+' 款';
+    const grid=$('skinGrid');grid.replaceChildren(...skins.map(s=>skinCard(p,s)));
+  }
+  function renderBox(p){
+    const owned=BOX_SKINS.filter(s=>p.skins.includes(s.id)).length,shards=p.shards||0;
+    $('shardCount').textContent=shards+' / '+SHARDS_NEEDED;
+    [...$('shardMeter').children].forEach((x,i)=>x.classList.toggle('filled',i<shards));
+    $('boxOwned').textContent=owned+' / '+BOX_SKINS.length;
+    $('drawShardBtn').disabled=owned===BOX_SKINS.length||shards>=SHARDS_NEEDED||p.wallet<BOX_COST;
+    $('fuseSkinBtn').disabled=owned===BOX_SKINS.length||shards<SHARDS_NEEDED;
+    $('boxNotice').textContent=owned===BOX_SKINS.length?'已集齐所有神话皮肤！':shards===SHARDS_NEEDED?'星核已集齐，可以合成！':p.wallet<BOX_COST?'还差 '+fmt(BOX_COST-p.wallet)+' 积分即可抽取':'每次抽取必得一枚星核碎片';
+    $('boxGrid').replaceChildren(...BOX_SKINS.map(s=>skinCard(p,s)));
+  }
+  $('drawShardBtn').addEventListener('click',()=>{
+    const r=drawShard(active());if(r.ok){persist(r.reason);$('boxNotice').textContent=r.reason;$('shardMeter').classList.remove('pulse');requestAnimationFrame(()=>$('shardMeter').classList.add('pulse'))}else msg(r.reason,true);
+  });
+  $('fuseSkinBtn').addEventListener('click',()=>{
+    const r=fuseSkin(active());if(r.ok){persist(r.reason);$('boxNotice').textContent=r.reason;$('boxGrid').querySelector('.equipped')?.classList.add('unlocked-now')}else msg(r.reason,true);
+  });
   function renderRank(p){
     const d=$('rankDifficulty').value,mode=$('rankMode').value;
     $('rankBestLabel').textContent=mode==='time'?'最佳生存':'最佳积分';
@@ -57,7 +82,7 @@ export function createPlayerUI({data,save,onChanged,onClose,settings}){
   }
   function render(){
     const p=active();$('centerWallet').textContent=fmt(p.wallet);
-    if(panel==='profile')renderProfile(p);else if(panel==='shop')renderShop(p);else renderRank(p);
+    if(panel==='profile')renderProfile(p);else if(panel==='shop')renderShop(p);else if(panel==='box')renderBox(p);else renderRank(p);
   }
   function show(p){open=true;$('rankDifficulty').value=settings().difficulty;$('rankMode').value=settings().challenge;selectPage(p);$('centerClose').focus({preventScroll:true})}
   function close(){if(!open)return;open=false;onClose()}

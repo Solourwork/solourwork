@@ -7,11 +7,12 @@ export const DIFFICULTIES=Object.freeze({
   king:Object.freeze({name:'王者',density:'极高密度',speed:makeSpeed(92),level:3,spacing:268,doubleChance:.63,color:'#eb89ff'}),
 });
 export const CHALLENGES=Object.freeze({time:'限时挑战赛',score:'积分挑战赛'});
-export const OBSTACLES=Object.freeze([{id:'books',name:'书堆'},{id:'shelf',name:'书架'},{id:'eraser',name:'橡皮'},{id:'case',name:'文具盒'}]);
-export const PICKUP_CYCLE=24;
-// Exactly three rulers and one bomb per complete 24-row block.
-export const pickupForRow=n=>{const slot=((n-1)%PICKUP_CYCLE)+1;return [3,10,17].includes(slot)?'ruler':slot===22?'bomb':'chip'};
+export const OBSTACLES=Object.freeze([{id:'books',name:'书堆'},{id:'shelf',name:'书架'},{id:'eraser',name:'橡皮堆'},{id:'case',name:'文具盒堆'}]);
+export const PICKUP_CYCLE=48;
+// Exactly three rulers and one bomb per complete 48-row block.
+export const pickupForRow=n=>{const slot=((n-1)%PICKUP_CYCLE)+1;return [6,20,34].includes(slot)?'ruler':slot===44?'bomb':'chip'};
 export const ITEMS=Object.freeze({ruler:{name:'教尺',cap:2,key:'Q'},bomb:{name:'能量炸弹',cap:1,key:'E'}});
+export const BONUS_SECONDS=10,BONUS_CHIP=40,BONUS_WAVES=10;
 export const SCORE_BOOK=10,SCORE_CHIP=20,FAR=1100,JUMP_DURATION=.95,JUMP_CLEARANCE=.68;
 export const DEFAULT_SETTINGS=Object.freeze({difficulty:'silver',challenge:'time',stage:1});
 export const stageTarget=(challenge,stage)=>{
@@ -31,11 +32,14 @@ export class Race {
     this.settings=normalizeSettings(settings);this.mode='ready';this.elapsed=0;this.distance=0;this.coins=0;
     this.score=0;this.passedBooks=0;this.jumpStarted=-Infinity;this.lane=1;this.position=1;this.rows=[];this.lastRow=0;this.rowCount=0;
     this.inventory={ruler:0,bomb:0};this.lastPickup=null;this.pickupCounter=0;this.effect=null;
-    this.flash=0;this.reason='';this.fill();
+    this.flash=0;this.reason='';this.portal=null;this.bonus=null;this.bonusEvent=0;this.fill();
   }
   get difficulty(){return DIFFICULTIES[this.settings.difficulty]}
   get speed(){return this.difficulty.speed}
   get level(){return this.difficulty.level}
+  get inBonus(){return !!this.bonus?.active}
+  get bonusRemaining(){return this.inBonus?Math.max(0,BONUS_SECONDS-this.bonus.elapsed):0}
+  get displayScore(){return this.score+(this.inBonus?this.bonus.points:0)}
   jumpHeightAt(t){const p=(t-this.jumpStarted)/JUMP_DURATION;return p>0&&p<1?4*p*(1-p):0}
   get jumpHeight(){return this.jumpHeightAt(this.elapsed)}
   get jumping(){return this.elapsed-this.jumpStarted<JUMP_DURATION}
@@ -47,25 +51,31 @@ export class Race {
   pause(){if(this.mode==='running')this.mode='paused'}
   resume(){if(this.mode==='paused')this.mode='running'}
   move(delta){if(this.mode==='running')this.lane=Math.max(0,Math.min(2,this.lane+delta))}
-  jump(){if(this.mode!=='running'||this.jumping)return false;this.jumpStarted=this.elapsed;return true}
+  jump(){if(this.mode!=='running'||this.inBonus||this.jumping)return false;this.jumpStarted=this.elapsed;return true}
   fill(){
     while(this.lastRow < this.distance+FAR+350){
       const d=this.difficulty;
       const tightening=Math.min(.08,this.elapsed*.00035);
       const space=this.lastRow===0?525:Math.max(245,d.spacing*(1-tightening))+this.random()*62;
-      this.lastRow+=space;this.rowCount++;
+      const previous=this.lastRow;this.lastRow+=space;this.rowCount++;
       const safe=Math.floor(this.random()*3);
       const remaining=[0,1,2].filter(n=>n!==safe);
       const double=this.lastRow>800&&this.random()<Math.min(.84,d.doubleChance+Math.min(.14,this.elapsed*.001));
       const blocked=double?remaining:[remaining[Math.floor(this.random()*remaining.length)]];
       // Power-ups are intentionally rare; a bomb appears only after three rulers.
       const collectible=pickupForRow(this.rowCount);
+      // Place one optional portal between ordinary rows; never replaces a power-up.
+      // The first score goal can finish rapidly, so place its portal particularly early.
+      const portalRow=this.settings.challenge==='score'?(this.settings.stage===1?2:4):6;
+      if(this.rowCount===portalRow&&this.portal===null){
+        this.portal={at:previous+space*.52,lane:this.rows.at(-1)?.safe??safe,checked:false};
+      }
       const kinds=Object.fromEntries(blocked.map(l=>[l,Math.floor(this.random()*OBSTACLES.length)]));
       this.rows.push({at:this.lastRow,safe,blocked,kinds,collectible,checked:false,collected:false});
     }
   }
   useItem(item){
-    if(this.mode!=='running'||!Object.hasOwn(ITEMS,item)||this.inventory[item]<1)return {ok:false,count:0};
+    if(this.mode!=='running'||this.inBonus||!Object.hasOwn(ITEMS,item)||this.inventory[item]<1)return {ok:false,count:0};
     const visible=this.rows.filter(r=>!r.checked&&r.at>=this.distance&&r.at-this.distance<=FAR&&r.blocked.length).sort((a,b)=>a.at-b.at);
     if(!visible.length)return {ok:false,count:0};
     let targets=[];
@@ -82,10 +92,49 @@ export class Race {
     if(!this.isTime&&this.score>=this.target)this.mode='won';
     return {ok:true,count:targets.length};
   }
+  enterBonus(){
+    this.portal.checked=true;
+    // A fast, clearly telegraphed 10-wave course. Each wave has one lethal bomb and two scoring lanes.
+    const units=this.speed.units*1.18;
+    const rows=Array.from({length:BONUS_WAVES},(_,i)=>{
+      const bomb=Math.min(2,Math.floor(this.random()*3));
+      return {at:units*(1.4+i*.85),bomb,checked:false};
+    });
+    this.bonus={active:true,elapsed:0,distance:0,units,rows,points:0,collected:0};
+    this.jumpStarted=-Infinity;this.effect=null;this.flash=.35;this.bonusEvent++;
+  }
+  stepBonus(dt){
+    const b=this.bonus;
+    dt=Math.min(dt,BONUS_SECONDS-b.elapsed);
+    const before=b.distance;
+    b.elapsed+=dt;b.distance+=b.units*dt;
+    this.position+=(this.lane-this.position)*Math.min(1,dt*14);
+    if(Math.abs(this.position-this.lane)<.002)this.position=this.lane;
+    this.flash=Math.max(0,this.flash-dt);
+    for(const row of b.rows){
+      if(row.checked||row.at>b.distance||row.at<before)continue;
+      row.checked=true;
+      if(Math.abs(this.position-row.bomb)<.51){
+        b.points=0;this.mode='lost';this.reason='撞上黑洞炸弹';this.bonusEvent++;return;
+      }
+      const lane=Math.round(this.position);
+      if(lane!==row.bomb&&Math.abs(this.position-lane)<.49){
+        b.points+=BONUS_CHIP;b.collected++;this.flash=.35;
+      }
+    }
+    if(b.elapsed>=BONUS_SECONDS-1e-8){
+      b.elapsed=BONUS_SECONDS;b.active=false;this.score+=b.points;this.coins+=b.collected;
+      this.flash=.35;this.bonusEvent++;
+      if(!this.isTime&&this.score>=this.target)this.mode='won';
+    }
+  }
   step(dt){
     if(this.mode!=='running'||!Number.isFinite(dt)||dt<=0)return;
+    if(this.inBonus){this.stepBonus(dt);return}
     if(this.isTime)dt=Math.min(dt,Math.max(0,this.duration-this.elapsed));
     const before=this.distance,previousTime=this.elapsed;
+    const portal=this.portal;
+    if(portal&&!portal.checked&&portal.at>=before&&portal.at<=before+this.speed.units*dt)dt=(portal.at-before)/this.speed.units;
     this.elapsed+=dt;this.distance+=this.speed.units*dt;
     this.position+=(this.lane-this.position)*Math.min(1,dt*14);
     if(Math.abs(this.position-this.lane)<.002)this.position=this.lane;
@@ -111,6 +160,10 @@ export class Race {
         }
         if(!this.isTime&&this.score>=this.target){this.mode='won';return}
       }
+    }
+    if(portal&&!portal.checked&&this.distance>=portal.at-1e-7){
+      portal.checked=true;
+      if(Math.abs(this.position-portal.lane)<.49&&this.jumpHeight<.40){this.enterBonus();return}
     }
     this.rows=this.rows.filter(r=>r.at-this.distance>-140);this.fill();
     if(this.isTime&&this.elapsed>=this.duration-1e-8){this.elapsed=this.duration;this.mode='won'}
