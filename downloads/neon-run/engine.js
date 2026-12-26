@@ -12,7 +12,7 @@ export const PICKUP_CYCLE=48;
 // Exactly three rulers and one bomb per complete 48-row block.
 export const pickupForRow=n=>{const slot=((n-1)%PICKUP_CYCLE)+1;return [6,20,34].includes(slot)?'ruler':slot===44?'bomb':'chip'};
 export const ITEMS=Object.freeze({ruler:{name:'教尺',cap:2,key:'Q'},bomb:{name:'能量炸弹',cap:1,key:'E'}});
-export const BONUS_SECONDS=10,BONUS_CHIP=40,BONUS_WAVES=10;
+export const BONUS_SECONDS=20,BONUS_CHIP=40,BONUS_WAVES=20;
 export const SCORE_BOOK=10,SCORE_CHIP=20,FAR=1100,JUMP_DURATION=.95;
 // Collision widths are fractions of a lane; use a forgiving central body hitbox, not the sprite's decorative edges.
 export const HITBOXES=Object.freeze([
@@ -43,11 +43,13 @@ export class Race {
     this.settings=normalizeSettings(settings);this.mode='ready';this.elapsed=0;this.distance=0;this.coins=0;
     this.score=0;this.passedBooks=0;this.jumpStarted=-Infinity;this.lane=1;this.position=1;this.rows=[];this.lastRow=0;this.rowCount=0;
     this.inventory={ruler:0,bomb:0};this.lastPickup=null;this.pickupCounter=0;this.effect=null;
-    this.flash=0;this.reason='';this.jumpCounter=0;this.portal=null;this.bonus=null;this.bonusEvent=0;this.fill();
+    this.flash=0;this.reason='';this.jumpCounter=0;this.portals=[];this.bonus=null;this.bonusEvent=0;this.fill();
   }
   get difficulty(){return DIFFICULTIES[this.settings.difficulty]}
   get speed(){return this.difficulty.speed}
   get level(){return this.difficulty.level}
+  get portal(){return this.portals.find(p=>!p.checked)||null}
+  get portalLimit(){return this.settings.stage===1?1:2}
   get inBonus(){return !!this.bonus?.active}
   get bonusRemaining(){return this.inBonus?Math.max(0,BONUS_SECONDS-this.bonus.elapsed):0}
   get displayScore(){return this.score+(this.inBonus?this.bonus.points:0)}
@@ -75,11 +77,11 @@ export class Race {
       const blocked=double?remaining:[remaining[Math.floor(this.random()*remaining.length)]];
       // Power-ups are intentionally rare; a bomb appears only after three rulers.
       const collectible=pickupForRow(this.rowCount);
-      // Place one optional portal between ordinary rows; never replaces a power-up.
-      // The first score goal can finish rapidly, so place its portal particularly early.
-      const portalRow=this.settings.challenge==='score'?(this.settings.stage===1?2:4):6;
-      if(this.rowCount===portalRow&&this.portal===null){
-        this.portal={at:previous+space*.43,lane:this.rows.at(-1)?.safe??safe,checked:false};
+      // One portal in stage 1, two from stage 2; do not replace ordinary pickups.
+      const first=this.settings.challenge==='score'?(this.settings.stage===1?2:4):6;
+      const second=this.isTime?Math.max(first+8,Math.floor(this.target*.60*this.speed.units/(d.spacing+31))):first+5;
+      if(this.rowCount===first||(this.portalLimit===2&&this.rowCount===second)){
+        this.portals.push({at:previous+space*.43,lane:this.rows.at(-1)?.safe??safe,checked:false});
       }
       const kinds=Object.fromEntries(blocked.map(l=>[l,Math.floor(this.random()*OBSTACLES.length)]));
       this.rows.push({at:this.lastRow,safe,blocked,kinds,collectible,checked:false,collected:false});
@@ -103,13 +105,13 @@ export class Race {
     if(!this.isTime&&this.score>=this.target)this.mode='won';
     return {ok:true,count:targets.length};
   }
-  enterBonus(){
-    this.portal.checked=true;
-    // A fast, clearly telegraphed 10-wave course. Each wave has one lethal bomb and two scoring lanes.
+  enterBonus(portal=this.portal){
+    if(!portal)return;portal.checked=true;
+    // A fast, clearly telegraphed twenty-wave course. Each wave has one lethal bomb and two scoring lanes.
     const units=this.speed.units*1.18;
     const rows=Array.from({length:BONUS_WAVES},(_,i)=>{
       const bomb=Math.min(2,Math.floor(this.random()*3));
-      return {at:units*(1.4+i*.85),bomb,checked:false};
+      return {at:units*(1.4+i*.92),bomb,checked:false};
     });
     this.bonus={active:true,elapsed:0,distance:0,units,rows,points:0,collected:0};
     this.jumpStarted=-Infinity;this.effect=null;this.flash=.35;this.bonusEvent++;
@@ -178,7 +180,7 @@ export class Race {
     }
     if(portal&&!portal.checked&&this.distance>=portal.at-1e-7){
       portal.checked=true;
-      if(Math.abs(this.position-portal.lane)<.49&&this.jumpHeight<.40){this.enterBonus();return}
+      if(Math.abs(this.position-portal.lane)<.49&&this.jumpHeight<.40){this.enterBonus(portal);return}
     }
     while(this.rows.length&&this.rows[0].at-this.distance<=-140)this.rows.shift();this.fill();
     if(this.isTime&&this.elapsed>=this.duration-1e-8){this.elapsed=this.duration;this.mode='won'}

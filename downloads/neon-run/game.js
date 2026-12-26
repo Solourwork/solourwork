@@ -1,13 +1,16 @@
-import {Race,FAR,BONUS_SECONDS,BONUS_CHIP,JUMP_DURATION,DIFFICULTIES,CHALLENGES,OBSTACLES,ITEMS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=51';
-import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=51';
-import {createPlayerUI} from './player-ui.js?v=51';
-import {GameAudio,themeFor} from './audio.js?v=51';
+import {Race,FAR,BONUS_SECONDS,BONUS_CHIP,JUMP_DURATION,DIFFICULTIES,CHALLENGES,OBSTACLES,ITEMS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=52';
+import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=52';
+import {createPlayerUI} from './player-ui.js?v=52';
+import {GameAudio,themeFor} from './audio.js?v=52';
+import {createCloud} from './cloud.js?v=52';
 const sound=new GameAudio();
 const $=id=>document.getElementById(id);
 let storage;
 try{storage=window.localStorage}catch{storage=null}
 const data=initProfiles(storage);
-const saveProfiles=()=>{try{storage.setItem(PROFILE_KEY,JSON.stringify(data));return true}catch{return false}};
+let cloud=null;
+const persistLocal=()=>{try{storage.setItem(PROFILE_KEY,JSON.stringify(data));return true}catch{return false}};
+const saveProfiles=()=>{const ok=persistLocal();cloud?.change();return ok};
 const active=()=>data.profiles.find(p=>p.id===data.active)||data.profiles[0];
 let selected=normalizeSettings(active().settings);
 const unlocked=s=>Math.max(1,Math.floor(Number(active().progress[progressKey(s)]))||1);
@@ -44,7 +47,7 @@ for(const kind of OBSTACLES){
 function applyPlayer(){
   const p=active(),skin=skinFor(p.skin);runner=preload(skin.img);
   $('menuHero').src='./'+skin.img;$('activeAvatar').src='./'+skin.img;
-  $('activeName').textContent=p.name;$('walletLabel').textContent=p.wallet.toLocaleString('zh-CN')+' 分';
+  $('activeName').textContent=p.name;$('cloudMainStatus').textContent=cloud?.isOnline()?'当前玩家 · 云端':'当前玩家 · 本机';$('walletLabel').textContent=p.wallet.toLocaleString('zh-CN')+' 分';
 }
 function applyWorld(stage){
   const world=worldFor(stage);sound.warmStage(stage);preload(world.img);$('cityBackdrop').style.backgroundImage='url("./'+world.img+'")';renderDirty=true;$('stageScene').textContent=world.name+' · ♫ '+themeFor(stage).name;
@@ -115,9 +118,7 @@ function result(){
   const s=race.settings,p=active(),earned=recordRun(p,race),saved=saveProfiles();syncBest();
   const win=race.mode==='won',card=$('result').querySelector('.result-card'),next={...s,stage:s.stage+1};
   $('walletReward').textContent='本局获得 +'+earned.toLocaleString('zh-CN')+' 钱包积分'+(win?'（含通关奖励 50）':'')+' · 余额 '+p.wallet.toLocaleString('zh-CN')+(saved?'':' · 未能持久保存，请导出档案');
-  const ranks=ranking(data.profiles,s.difficulty,s.challenge),position=ranks.findIndex(x=>x.id===p.id);
-  const mine=ranks[position],rank=mine?ranks.findIndex(x=>x.cleared===mine.cleared&&x.best===mine.best)+1:null;
-  $('resultRankBtn').textContent=rank?'本机排名 第 '+rank+' 名 · 查看排行榜':'查看本机排行榜';
+  $('resultRankBtn').textContent='查看云端排行榜';
   card.classList.toggle('win',win);card.classList.toggle('lose',!win);
   $('resultSymbol').textContent=win?'✓':'!';
   $('resultEyebrow').textContent=DIFFICULTIES[s.difficulty].name+' · '+CHALLENGES[s.challenge]+' · 第 '+s.stage+' 关';
@@ -269,12 +270,13 @@ function drawRoad(distance){
   for(let z=FAR-(distance%180);z>-60;z-=180){const p=project(z);line(cx-p.half,p.y,cx+p.half,p.y,'#7096c01c',Math.max(.3,p.scale))}
 }
 function shadow(x,y,w,h,col){ellipse(x,y,w*.57,Math.max(1,h*.09),col+'36')}
-function runnerHeight(){return Math.min(H*.245,W*.39,240)}
+function runnerHeight(){return Math.min(H*.205,W*.31,192)}
+function obstacleReferenceHeight(){return Math.min(H*.245,W*.39,240)}
 function drawObstacle(z,lane,kind){
   const p=project(z,lane);if(p.p<0||p.y>H+60)return;
   const obstacle=OBSTACLES[kind]||OBSTACLES[0],sprite=obstacleCache[obstacle.id];
   const laneW=p.half*2/3,x=p.x,y=p.y,heights=[.48,.57,.39,.41];
-  const maxW=Math.max(4,laneW*.82),maxH=Math.max(6,Math.min(H*.19,W*.24,runnerHeight()*(heights[kind]||.48))*p.scale);
+  const maxW=Math.max(4,laneW*.82),maxH=Math.max(6,Math.min(H*.19,W*.24,obstacleReferenceHeight()*(heights[kind]||.48))*p.scale);
   ctx.save();
   if(sprite){
     const scale=Math.min(maxW/sprite.width,maxH/sprite.height),w=sprite.width*scale,h=sprite.height*scale;
@@ -432,7 +434,7 @@ function drawJumpVFX(p,h,lift){
   ctx.restore();
 }
 function drawRunner(t){
-  const p=project(0,race.position),h=runnerHeight(),active=race.mode==='running';
+  const p=project(0,race.position),h=runner.naturalWidth?Math.min(runnerHeight(),Math.min(W*.155,110)*runner.naturalHeight/runner.naturalWidth):runnerHeight(),active=race.mode==='running';
   const lift=race.jumpHeight*h*.98;
   const bob=active&&!reduced&&!race.jumping?Math.abs(Math.sin(t*15*(race.speed.units/170)))*h*.026:0;
   const movement=race.lane-race.position,tilt=reduced?0:Math.max(-.10,Math.min(.10,movement*.15))+(active?Math.sin(t*13)*.012:0);
@@ -447,7 +449,7 @@ function drawRunner(t){
     ctx.scale(1/stretch,stretch);
     if(active&&!race.jumping&&!reduced&&Math.sin(t*7.5)<0)ctx.scale(-1,1);
     ctx.shadowColor='#28dbdf4d';ctx.shadowBlur=quality>.95?5:0;
-    const iw=h*runner.naturalWidth/runner.naturalHeight;ctx.drawImage(runner,-iw/2,-h,iw,h);
+    const maxWidth=Math.min(W*.155,110), scale=Math.min(h/runner.naturalHeight,maxWidth/runner.naturalWidth),iw=runner.naturalWidth*scale,ih=runner.naturalHeight*scale;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.drawImage(runner,-iw/2,-ih,iw,ih);
   }else{
     ellipse(0,-h*.72,h*.16,h*.17,'#e9be9a');ellipse(0,-h*.84,h*.17,h*.07,'#111827');
     polygon([[-h*.16,-h*.54],[h*.16,-h*.54],[h*.12,-h*.17],[-h*.12,-h*.17]],'#143650','#52eadc',2);line(-h*.05,-h*.2,-h*.1,0,'#34465e',h*.08);line(h*.05,-h*.2,h*.14,0,'#34465e',h*.08);
@@ -503,7 +505,7 @@ function render(t){
       for(const lane of r.blocked)drawObstacle(z,lane,r.kinds?.[lane]??0);
       if(!r.checked)drawPickup(z,r.safe,t,r.collectible);
     }
-    if(race.portal&&!race.portal.checked)drawPortal(race.portal.at-race.distance,race.portal.lane,t);
+    for(const portal of race.portals)if(!portal.checked&&portal.at-race.distance<=FAR)drawPortal(portal.at-race.distance,portal.lane,t);
     drawStreaks(t,race.distance);
     drawEffect();drawRunner(t);
   }else{
@@ -528,7 +530,7 @@ function frame(ts){
 
     if(race.bonusEvent!==lastBonusEvent){
       lastBonusEvent=race.bonusEvent;
-      if(race.inBonus&&race.mode==='running'){sound.setRate(1.44);note('黑洞开启 · 左右变道，保住10秒！');}
+      if(race.inBonus&&race.mode==='running'){sound.setRate(1.44);note('黑洞开启 · 左右变道，保住20秒！');}
       else if(race.mode!=='lost'){sound.setSpeed(race.speed.km);note('黑洞通过 · +' + race.bonus.points + ' 分已结算');}
     }else if(race.inBonus&&race.bonus.points>oldBonus)note('+'+BONUS_CHIP+' 星核积分 · 待结算');
     if(race.pickupCounter!==lastPickup){
@@ -544,11 +546,12 @@ function frame(ts){
   }
   requestAnimationFrame(frame);
 }
-const playerUI=createPlayerUI({data,save:saveProfiles,settings:()=>selected,onChanged:()=>{
+cloud=createCloud({data,storage,persist:persistLocal,canApply:()=>race.mode==='ready',onStatus:(status)=>{if(playerUI)playerUI.cloudStatus();$('cloudMainStatus').textContent=cloud.isOnline()?(status.includes('已同步')?'当前玩家 · 云端':'当前玩家 · 待同步'):'当前玩家 · 本机'},onChanged:()=>{selected=normalizeSettings(active().settings);selected.stage=Math.min(selected.stage,unlocked(selected));menuSync();if(playerUI.isOpen())playerUI.render()}});
+const playerUI=createPlayerUI({data,cloud,save:saveProfiles,settings:()=>selected,onChanged:()=>{
   selected=normalizeSettings(active().settings);selected.stage=Math.min(selected.stage,unlocked(selected));menuSync();
 },onClose:()=>{visible('intro');$('profileOpen').focus({preventScroll:true})}});
 $('resultRankBtn').addEventListener('click',()=>{home();visible('center');playerUI.show('rank')});
 for(const [button,panel] of [['profileOpen','profile'],['shopOpen','shop'],['rankOpen','rank']]){
   $(button).addEventListener('click',()=>{if(race.mode!=='ready')return;visible('center');playerUI.show(panel)});
 }
-menuSync(false);requestAnimationFrame(frame);
+menuSync(false);cloud.refresh();requestAnimationFrame(frame);

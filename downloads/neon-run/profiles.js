@@ -1,4 +1,4 @@
-import {DIFFICULTIES,CHALLENGES,DEFAULT_SETTINGS,normalizeSettings,progressKey} from './engine.js?v=51';
+import {DIFFICULTIES,CHALLENGES,DEFAULT_SETTINGS,normalizeSettings,progressKey} from './engine.js?v=52';
 
 export const SKIN_TIERS=Object.freeze(['普通','精良','稀有','史诗','传说','神话']);
 export const BOX_COST=10000,SHARDS_NEEDED=5;
@@ -38,8 +38,11 @@ export const SKINS=Object.freeze([
   {"id":"abyss","name":"深渊星冕","desc":"宇宙深渊王冠","price":0,"img":"skin-abyss.webp","color":"#bc8fff","box":true},
   {"id":"phoenix","name":"涅槃凤皇","desc":"赤金光焰羽铠","price":0,"img":"skin-phoenix.webp","color":"#ffae55","box":true},
   {"id":"chrono","name":"时序主宰","desc":"时空流转神装","price":0,"img":"skin-chrono.webp","color":"#8ff8ff","box":true},
-  {"id":"aurora","name":"极光龙姬","desc":"幻彩龙族神裔","price":0,"img":"skin-aurora.webp","color":"#a7f5d6","box":true}
-].map(x=>Object.freeze({...x,tier:x.box?'神话':tierFor(x.price)})));
+  {"id":"aurora","name":"极光龙姬","desc":"幻彩龙族神裔","price":0,"img":"skin-aurora.webp","color":"#a7f5d6","box":true},
+  {id:'gift-amy',name:'星梦兔骑',desc:'Amy 专属 · 星河探险少女',price:0,img:'skin-gift-amy.webp',color:'#ff84cf',gift:'amy'},
+  {id:'gift-alan',name:'雷霆机甲飞行员',desc:'Alan 专属 · 星际机甲英雄',price:0,img:'skin-gift-alan.webp',color:'#68abff',gift:'alan'},
+  {id:'gift-dad',name:'暗金时空旅者',desc:'Dad 专属 · 黑金未来探险家',price:0,img:'skin-gift-dad.webp',color:'#ffcc77',gift:'dad'}
+].map(x=>Object.freeze({...x,img:x.img+'?v=52',tier:x.box||x.gift?'神话':tierFor(x.price)})));
 export const BOX_SKINS=Object.freeze(SKINS.filter(s=>s.box));
 export const WORLDS=Object.freeze([
   {name:'霓虹中央大道',img:'city.webp',color:'#f16cdb',id:'neon'},
@@ -63,7 +66,7 @@ export function makeProfile(name,id=newId()){
 export function sanitizeProfile(p){
   const out=makeProfile(p.name,String(p.id||newId()).slice(0,100));
   out.wallet=integer(p.wallet);out.shards=integer(p.shards,SHARDS_NEEDED);out.earned=Math.max(out.wallet,integer(p.earned));out.runs=integer(p.runs);out.wins=Math.min(out.runs,integer(p.wins));
-  out.skins=[...new Set(['classic',...(Array.isArray(p.skins)?p.skins.filter(k=>SKINS.some(s=>s.id===k)):[])])];
+  out.skins=[...new Set(['classic',...(Array.isArray(p.skins)?p.skins.filter(k=>SKINS.some(s=>s.id===k&&(!s.gift||String(p.id)==='cloud:'+s.gift))):[])])];
   out.skin=out.skins.includes(p.skin)?p.skin:'classic';
   out.progress=cleanMap(p.progress,100000,true);out.records=cleanMap(p.records,1e12);out.settings=normalizeSettings(p.settings);
   out.history=(Array.isArray(p.history)?p.history:[]).filter(h=>h&&typeof h==='object'&&Object.hasOwn(DIFFICULTIES,h.difficulty)&&Object.hasOwn(CHALLENGES,h.challenge)).slice(0,60).map(h=>({
@@ -99,6 +102,7 @@ export function recordRun(p,r,at=Date.now()){
 export function buySkin(p,id){
   const s=SKINS.find(x=>x.id===id);if(!s)return {ok:false,reason:'没有此皮肤'};
   if(p.skins.includes(id)){p.skin=id;p.updated=Date.now();return {ok:true,reason:'已装备'};}
+  if(s.gift)return {ok:false,reason:'专属赠礼需在云端验证领取码'};
   if(s.box)return {ok:false,reason:'神话皮肤只能通过碎片合成获得'};
   if(p.wallet<s.price)return {ok:false,reason:'积分不足，还差 '+(s.price-p.wallet)+' 分'};
   p.wallet-=s.price;p.skins.push(id);p.skin=id;p.updated=Date.now();return {ok:true,reason:'兑换成功，已装备'};
