@@ -1,39 +1,56 @@
-import {Race,FAR,DIFFICULTIES,CHALLENGES,DEFAULT_SETTINGS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=3';
+import {Race,FAR,DIFFICULTIES,CHALLENGES,OBSTACLES,ITEMS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=4';
+import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=4';
+import {createPlayerUI} from './player-ui.js?v=4';
 import {GameAudio} from './audio.js?v=3';
 const sound=new GameAudio();
 const $=id=>document.getElementById(id);
-const loadJSON=(key,fallback)=>{try{const value=JSON.parse(localStorage.getItem(key));return value??fallback}catch{return fallback}};
-const saveJSON=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value))}catch{}};
-let selected=normalizeSettings(loadJSON('neon-run-settings-v3',DEFAULT_SETTINGS));
-const savedProgress=loadJSON('neon-run-progress-v3',{});
-const progress=savedProgress&&typeof savedProgress==='object'?savedProgress:{};
-const savedBest=loadJSON('neon-run-records-v3',{});
-const records=savedBest&&typeof savedBest==='object'?savedBest:{};
-try{const old=Number(localStorage.getItem('neon-run-best')||0);if(Number.isFinite(old)&&!records['silver:time'])records['silver:time']=old}catch{}
-const unlocked=s=>Math.max(1,Math.floor(Number(progress[progressKey(s)]))||1);
+let storage;
+try{storage=window.localStorage}catch{storage=null}
+const data=initProfiles(storage);
+const saveProfiles=()=>{try{storage.setItem(PROFILE_KEY,JSON.stringify(data));return true}catch{return false}};
+const active=()=>data.profiles.find(p=>p.id===data.active)||data.profiles[0];
+let selected=normalizeSettings(active().settings);
+const unlocked=s=>Math.max(1,Math.floor(Number(active().progress[progressKey(s)]))||1);
 selected.stage=Math.min(selected.stage,unlocked(selected));
 const canvas=$('scene'),ctx=canvas.getContext('2d',{alpha:false}),race=new Race(Math.random,selected);
-const runner=new Image(),city=new Image(),books=new Image();runner.src='./runner.webp';city.src='./city.webp';books.src='./books.webp';
-let bookBounds=null;
-books.onload=()=>{
-  // Measure the transparent margin once so the road obstacle fills its hit area.
-  try{const c=document.createElement('canvas');c.width=books.naturalWidth;c.height=books.naturalHeight;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(books,0,0);const a=x.getImageData(0,0,c.width,c.height).data;
-    let l=c.width,r=0,t=c.height,b=0;for(let y=0;y<c.height;y++)for(let i=0;i<c.width;i++)if(a[(y*c.width+i)*4+3]>28){l=Math.min(l,i);r=Math.max(r,i);t=Math.min(t,y);b=Math.max(b,y)}
-    if(r>l&&b>t)bookBounds=[l,t,r-l+1,b-t+1];
-  }catch{}
-};
+const images={};
+function preload(name){if(images[name])return images[name];const img=new Image();images[name]=img;img.src='./'+name;return img}
+for(const x of [...SKINS,...WORLDS])preload(x.img);
+for(const n of ['books.webp','shelf.webp','eraser.webp','case.webp','ruler.webp'])preload(n);
+let runner=preload(skinFor(active().skin).img),city=preload(worldFor(selected.stage).img);
+const bounds={};
+for(const kind of OBSTACLES){
+  const img=images[kind.id+'.webp'];
+  const collectBounds=()=>{
+    try{const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0);const a=x.getImageData(0,0,c.width,c.height).data;
+      let l=c.width,r=0,t=c.height,b=0;for(let y=0;y<c.height;y++)for(let i=0;i<c.width;i++)if(a[(y*c.width+i)*4+3]>32){l=Math.min(l,i);r=Math.max(r,i);t=Math.min(t,y);b=Math.max(b,y)}
+      if(r>l&&b>t)bounds[kind.id]=[l,t,r-l+1,b-t+1];
+    }catch{}
+  };
+  if(img.complete&&img.naturalWidth)collectBounds();else img.addEventListener('load',collectBounds,{once:true});
+}
+function applyPlayer(){
+  const p=active(),skin=skinFor(p.skin);runner=preload(skin.img);
+  $('menuHero').src='./'+skin.img;$('activeAvatar').src='./'+skin.img;
+  $('activeName').textContent=p.name;$('walletLabel').textContent=p.wallet.toLocaleString('zh-CN')+' 分';
+}
+function applyWorld(stage){
+  const world=worldFor(stage);city=preload(world.img);$('stageScene').textContent=world.name;
+  $('scenePreview').src='./'+world.img;$('scenePreview').alt=world.name+' 场景预览';
+}
+let lastPickup=0,flashTimeout=0;
 let W=1,H=1,DPR=1,now=0,last=performance.now(),idle=0,prevMode=race.mode,noticeTime=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const overlayNames=['intro','result','paused'];
+const overlayNames=['intro','result','paused','center'];
 function visible(name){for(const id of overlayNames)$(id).classList.toggle('hidden',id!==name)}
 function timeFormat(t){const s=Math.max(0,Math.floor(t));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 function targetLabel(s){return s.challenge==='time'?(stageTarget(s.challenge,s.stage)/60)+' 分钟':stageTarget(s.challenge,s.stage).toLocaleString('zh-CN')+' 分'}
-function syncBest(){const s=race.settings,v=Number(records[progressKey(s)])||0;$('bestLabel').textContent=s.challenge==='time'?'最佳生存':'最高积分';$('best').textContent=s.challenge==='time'?timeFormat(v):Math.round(v).toLocaleString('zh-CN')}
-function saveSelection(){saveJSON('neon-run-settings-v3',selected)}
+function syncBest(){const s=race.settings,v=Number(active().records[progressKey(s)])||0;$('bestLabel').textContent=s.challenge==='time'?'最佳生存':'最高积分';$('best').textContent=s.challenge==='time'?timeFormat(v):Math.round(v).toLocaleString('zh-CN')}
+function saveSelection(){const p=active();if(Object.keys(selected).some(k=>p.settings[k]!==selected[k])){p.settings={...selected};p.updated=Date.now()}saveProfiles()}
 function menuSync(reset=true){
   const max=unlocked(selected);
   selected.stage=Math.max(1,Math.min(max,selected.stage));
-  if(reset)race.reset(selected);
+  if(reset)race.reset(selected);applyPlayer();applyWorld(selected.stage);
   const d=DIFFICULTIES[selected.difficulty];
   document.querySelectorAll('[data-difficulty]').forEach(btn=>{const on=btn.dataset.difficulty===selected.difficulty;btn.classList.toggle('selected',on);btn.setAttribute('aria-pressed',String(on))});
   document.querySelectorAll('[data-challenge]').forEach(btn=>{const on=btn.dataset.challenge===selected.challenge;btn.classList.toggle('selected',on);btn.setAttribute('aria-pressed',String(on))});
@@ -42,7 +59,7 @@ function menuSync(reset=true){
   $('unlockedLabel').textContent='已解锁第 '+max+' 关';
   $('stageTitle').textContent='第 '+selected.stage+' 关 · '+targetLabel(selected);
   $('prevStage').disabled=selected.stage<=1;$('nextStageSelect').disabled=selected.stage>=max;
-  $('objective').textContent=selected.challenge==='time'?'变道或跳过书堆，坚持 '+targetLabel(selected)+' 即可过关。':'每越过或避开一摞书 +10 分，芯片 +20 分，达到 '+targetLabel(selected)+' 过关。';
+  $('objective').textContent=selected.challenge==='time'?'变道、跳跃或使用道具，坚持 '+targetLabel(selected)+' 即可过关。':'每个障碍 +10 分，芯片 +20 分，达到 '+targetLabel(selected)+' 过关。';
   $('startLabel').textContent='开始第 '+selected.stage+' 关';
   saveSelection();syncBest();updateHUD();
 }
@@ -57,10 +74,11 @@ $('nextStageSelect').addEventListener('click',()=>{if(race.mode==='ready'&&selec
 function resize(){DPR=Math.min(2,devicePixelRatio||1);W=canvas.clientWidth;H=canvas.clientHeight;canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
 window.addEventListener('resize',resize);resize();
 function start(){
+  if(playerUI.isOpen())return;
   selected.stage=Math.min(unlocked(selected),selected.stage);saveSelection();
-  race.start(selected);sound.start(race.level,race.speed.km);prevMode='running';visible(null);
+  race.start(selected);lastPickup=0;applyPlayer();applyWorld(selected.stage);sound.start(race.level,race.speed.km);prevMode='running';visible(null);
   $('vignette').classList.remove('hit');$('status').textContent='第 '+selected.stage+' 关，目标 '+targetLabel(selected)+'。';
-  $('game').focus({preventScroll:true});note('第 '+selected.stage+' 关 · 开始！');syncBest();updateHUD()
+  $('game').focus({preventScroll:true});note('第 '+selected.stage+' 关 · '+worldFor(selected.stage).name);syncBest();updateHUD()
 }
 function advance(){
   if(race.mode!=='won')return;
@@ -74,22 +92,24 @@ function home(){
 function pause(){if(race.mode==='running'){race.pause();sound.pause();prevMode='paused';visible('paused');$('status').textContent='暂停';$('resumeBtn').focus({preventScroll:true})}else if(race.mode==='paused'){race.resume();sound.resume();prevMode='running';visible(null);$('game').focus({preventScroll:true});$('status').textContent='继续挑战'}updateHUD()}
 function result(){
   sound.finish(race.mode);
-  const s=race.settings,key=progressKey(s),value=race.isTime?race.elapsed:race.score;
-  records[key]=Math.max(Number(records[key])||0,value);saveJSON('neon-run-records-v3',records);syncBest();
+  const s=race.settings,p=active(),earned=recordRun(p,race),saved=saveProfiles();syncBest();
   const win=race.mode==='won',card=$('result').querySelector('.result-card'),next={...s,stage:s.stage+1};
-  if(win){progress[key]=Math.max(unlocked(s),next.stage);saveJSON('neon-run-progress-v3',progress)}
+  $('walletReward').textContent='本局获得 +'+earned.toLocaleString('zh-CN')+' 钱包积分'+(win?'（含通关奖励 50）':'')+' · 余额 '+p.wallet.toLocaleString('zh-CN')+(saved?'':' · 未能持久保存，请导出档案');
+  const ranks=ranking(data.profiles,s.difficulty,s.challenge),position=ranks.findIndex(x=>x.id===p.id);
+  const mine=ranks[position],rank=mine?ranks.findIndex(x=>x.cleared===mine.cleared&&x.best===mine.best)+1:null;
+  $('resultRankBtn').textContent=rank?'本机排名 第 '+rank+' 名 · 查看排行榜':'查看本机排行榜';
   card.classList.toggle('win',win);card.classList.toggle('lose',!win);
   $('resultSymbol').textContent=win?'✓':'!';
   $('resultEyebrow').textContent=DIFFICULTIES[s.difficulty].name+' · '+CHALLENGES[s.challenge]+' · 第 '+s.stage+' 关';
-  $('resultTitle').textContent=win?'第 '+s.stage+' 关通过！':'撞上书堆了';
-  $('resultMessage').textContent=win?(race.isTime?'你成功坚持了 '+targetLabel(s)+'！':'你达到了 '+targetLabel(s)+' 的知识积分目标！'):'目标 '+targetLabel(s)+'。灵活变道或提前跳过书堆，再试一次。';
+  $('resultTitle').textContent=win?'第 '+s.stage+' 关通过！':(race.reason||'撞上障碍')+'了';
+  $('resultMessage').textContent=win?(race.isTime?'你成功坚持了 '+targetLabel(s)+'！':'你达到了 '+targetLabel(s)+' 的知识积分目标！'):'目标 '+targetLabel(s)+'。变道、跳跃或及时使用道具，再试一次。';
   $('resultTime').textContent=race.elapsed>=60?timeFormat(race.elapsed):race.elapsed.toFixed(1)+'s';
   $('resultDistance').textContent=Math.round(race.distance*.1)+'m';$('resultCoins').textContent=race.score.toLocaleString('zh-CN');
   $('nextGoal').classList.toggle('hidden',!win);$('nextGoal').textContent='下一关 · '+targetLabel(next);
   $('nextBtn').classList.toggle('hidden',!win);$('nextBtn').textContent='进入第 '+next.stage+' 关';
   $('retryBtn').className=win?'secondary':'primary';$('retryBtn').textContent=win?'再挑战本关':'重试本关';
   if(!win)$('vignette').classList.add('hit');
-  visible('result');$('status').textContent=win?'第 '+s.stage+' 关通过！下一关已解锁。':'挑战失败，撞上书堆。';
+  visible('result');$('status').textContent=win?'第 '+s.stage+' 关通过！下一关已解锁。':'挑战失败，'+(race.reason||'撞上障碍')+'。';
   (win?$('nextBtn'):$('retryBtn')).focus({preventScroll:true});
 }
 function note(message){$('velocityNote').textContent=message;$('velocityNote').classList.add('show');noticeTime=now+1300}
@@ -99,21 +119,30 @@ function action(a){
   if(race.mode!=='running')return;
   if(a==='left'||a==='right'){race.move(a==='left'?-1:1)}
   if(a==='jump')race.jump();
+  if(a==='ruler'||a==='bomb'){
+    const result=race.useItem(a);
+    if(result.ok){
+      note(ITEMS[a].name+' · 清除 '+result.count+' 个障碍 +'+result.count*10+' 分');
+      const f=$('itemFlash');f.className='item-flash '+a;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>f.className='item-flash',280);
+    }else if(race.inventory[a]>0)note('前方没有可清除的障碍');
+  }
   updateHUD();
 }
 function syncSound(){const btn=$('soundBtn');btn.classList.toggle('muted',sound.muted);btn.setAttribute('aria-pressed',String(sound.muted));btn.setAttribute('aria-label',sound.muted?'打开声音':'关闭声音');btn.title=(sound.muted?'打开声音':'关闭声音')+' / M';$('soundLabel').textContent=sound.muted?'声音已关':'声音已开'}
 function toggleSound(){sound.setMuted(!sound.muted);syncSound()}
 syncSound();
 $('soundBtn').addEventListener('click',toggleSound);
-const mapping={KeyM:'mute',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',KeyP:'pause',Escape:'pause',KeyA:'left',KeyD:'right',KeyW:'jump'};
+const mapping={KeyM:'mute',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',KeyP:'pause',Escape:'pause',KeyA:'left',KeyD:'right',KeyW:'jump',KeyQ:'ruler',KeyE:'bomb'};
 window.addEventListener('keydown',e=>{
+  if(playerUI.isOpen()){if(e.code==='Escape'){e.preventDefault();playerUI.close()}return}
+  if(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;
   if(e.code==='ArrowDown'&&race.mode==='running'){e.preventDefault();return}
   const a=mapping[e.code];
   if(a){e.preventDefault();if(e.repeat)return;action(a);document.querySelectorAll('[data-action="'+a+'"]').forEach(b=>b.classList.add('pressed'))}
   if(e.code==='Space'){
     if(e.target instanceof HTMLButtonElement&&!e.target.matches('#startBtn,#nextBtn,#retryBtn,#resumeBtn'))return;
     e.preventDefault();if(e.repeat)return;
-    if(race.mode==='won'){if(e.target.id==='retryBtn')start();else advance()}
+    if(race.mode==='won'){if(e.target?.id==='retryBtn')start();else advance()}
     else if(race.mode==='ready'||race.mode==='lost')start();else if(race.mode==='paused')pause();
   }
 });
@@ -139,11 +168,14 @@ function updateHUD(){
   timer.classList.toggle('critical',race.isTime&&remaining<=10&&race.mode==='running');
   $('hudMode').textContent=race.isTime?'限时挑战':'积分挑战';$('hudStage').textContent='第 '+s.stage+' 关';
   $('hudGoal').textContent=race.isTime?'目标 '+targetLabel(s):'已用时 '+timeFormat(race.elapsed);
-  $('zoneText').textContent=race.difficulty.name+' · 知识之路';$('zoneText').style.color=race.difficulty.color;
+  $('zoneText').textContent=race.difficulty.name+' · '+worldFor(s.stage).name;$('zoneText').style.color=race.difficulty.color;
   $('speed').textContent=race.speed.km;$('distance').textContent=Math.round(race.distance*.1);$('coins').textContent=race.score.toLocaleString('zh-CN');
   [...$('speedBars').children].forEach((b,i)=>b.classList.toggle('on',i<=race.level));
   [...document.querySelector('.lane-hud').children].forEach((b,i)=>b.classList.toggle('active',i===race.lane));
   $('pauseBtn').disabled=race.mode!=='running'&&race.mode!=='paused';
+  for(const item of Object.keys(ITEMS)){
+    $(item+'Count').textContent=race.inventory[item];$(item+'Btn').disabled=race.mode!=='running'||race.inventory[item]===0;
+  }
 }
 function polygon(pts,fill,stroke=null,lw=1){ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke()}}
 function line(x1,y1,x2,y2,c,width=1,glow=0){ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=c;ctx.lineWidth=width;if(glow){ctx.shadowColor=c;ctx.shadowBlur=glow}ctx.stroke();ctx.shadowBlur=0}
@@ -210,16 +242,17 @@ function shadow(x,y,w,h,col){ctx.save();ctx.shadowBlur=11;ctx.shadowColor=col;el
 function runnerHeight(){return Math.min(H*.245,W*.39,240)}
 function drawObstacle(z,lane,kind){
   const p=project(z,lane);if(p.p<0||p.y>H+60)return;
+  const obstacle=OBSTACLES[kind]||OBSTACLES[0],sprite=images[obstacle.id+'.webp'];
   const laneW=p.half*2/3,x=p.x,y=p.y;
   const maxW=Math.max(4,laneW*.82),maxH=Math.max(6,Math.min(H*.19,W*.24,runnerHeight()*.62)*p.scale);
   ctx.save();
-  if(books.complete&&books.naturalWidth){
-    const [sx,sy,sw,sh]=bookBounds??[0,0,books.naturalWidth,books.naturalHeight];
+  if(sprite?.complete&&sprite.naturalWidth){
+    const [sx,sy,sw,sh]=bounds[obstacle.id]??[0,0,sprite.naturalWidth,sprite.naturalHeight];
     const scale=Math.min(maxW/sw,maxH/sh),w=sw*scale,h=sh*scale;
     shadow(x,y,w,h,'#d44991');
     ctx.translate(x,y);if((kind+lane)%2)ctx.scale(-1,1);
     ctx.shadowColor='#f64b9566';ctx.shadowBlur=Math.min(11,p.scale*8);
-    ctx.drawImage(books,sx,sy,sw,sh,-w/2,-h,w,h);
+    ctx.drawImage(sprite,sx,sy,sw,sh,-w/2,-h,w,h);
   }else{
     // Readable perspective book stacks if the sprite is still loading.
     const w=maxW,h=maxH*.75,d=h*.10;
@@ -244,6 +277,39 @@ function drawCoin(z,lane,t){
   ctx.shadowBlur=0;polygon([[x,y-r*.62],[x+rx*.62,y],[x,y+r*.62],[x-rx*.62,y]],'#ffcf6a','#fff4c3',Math.max(.4,p.scale*.7));
   line(x,y-r*.53,x,y+r*.53,'#ffd28e',Math.max(.45,p.scale));ctx.restore();
   ellipse(x,p.y,r*.78,r*.21,'#e6ae4440');
+}
+function drawPickup(z,lane,t,item){
+  if(!item||item==='chip'){drawCoin(z,lane,t);return}
+  const p=project(z,lane);if(p.p<0||p.y>H+20)return;
+  const r=Math.max(4,Math.min(42,H*.047)*p.scale),x=p.x,y=p.y-r*1.6-Math.sin(t*4+z*.005)*r*.18;
+  ctx.save();
+  const halo=ctx.createRadialGradient(x,y,0,x,y,r*2.3);
+  halo.addColorStop(0,item==='ruler'?'#ffe890bb':'#f95effbe');halo.addColorStop(1,'#00000000');ellipse(x,y,r*2.1,r*2.1,halo);
+  if(item==='ruler'){
+    const im=images['ruler.webp'];if(im?.complete&&im.naturalWidth){const h=r*2.1,w=h*im.naturalWidth/im.naturalHeight;ctx.drawImage(im,x-w/2,y-h/2,w,h)}
+    else polygon([[x-r,y-r],[x-r,y+r],[x+r,y+r]],'#f6c64c','#fff9ce',2);
+  }else{
+    ctx.shadowColor='#ec71ff';ctx.shadowBlur=r;
+    const g=ctx.createRadialGradient(x-r*.35,y-r*.36,r*.07,x,y,r*1.15);g.addColorStop(0,'#fffbc2');g.addColorStop(.2,'#ff8dee');g.addColorStop(.6,'#b43cf1');g.addColorStop(1,'#351157');ellipse(x,y,r,r,g);
+    ctx.shadowBlur=0;ctx.strokeStyle='#f5cbff';ctx.lineWidth=Math.max(.8,r*.075);ctx.beginPath();ctx.ellipse(x,y,r*1.42,r*.5,t*.7,0,Math.PI*2);ctx.stroke();
+    polygon([[x+r*.13,y-r*.67],[x-r*.34,y+r*.05],[x+.05*r,y+r*.1],[x-r*.1,y+r*.67],[x+r*.5,y-r*.12],[x+r*.07,y-r*.1]],'#fff2bb');
+  }
+  if(p.scale>.31){ctx.fillStyle='#f1f5ff';ctx.textAlign='center';ctx.font='800 '+Math.max(9,r*.52)+'px sans-serif';ctx.fillText(item==='ruler'?'教尺 · Q':'炸弹 · E',x,y-r*1.65)}
+  ctx.restore();ellipse(x,p.y,r*.8,r*.16,item==='ruler'?'#f8bd574e':'#c75df34e');
+}
+function drawEffect(){
+  if(!race.effect)return;
+  const {item,start,points}=race.effect,age=race.elapsed-start;
+  if(age>.65)return;
+  const a=Math.max(0,1-age/.65),color=item==='ruler'?'#71fff5':'#ff90ff';
+  ctx.save();ctx.globalAlpha=a;
+  for(const point of points){
+    const z=point.at-race.distance;if(z>FAR||z<-75)continue;
+    const p=project(z,point.lane),r=Math.max(5,H*.058*p.scale)*(1+age*4),y=p.y-r*.45;
+    ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,r*.065);ctx.shadowColor=color;ctx.shadowBlur=12;ctx.beginPath();ctx.arc(p.x,y,r,0,Math.PI*2);ctx.stroke();
+    for(let i=0;i<8;i++){let angle=i*Math.PI/4;line(p.x+Math.cos(angle)*r*.85,y+Math.sin(angle)*r*.85,p.x+Math.cos(angle)*r*1.55,y+Math.sin(angle)*r*1.55,color,Math.max(1,r*.045),7)}
+  }
+  ctx.restore();
 }
 function drawRunner(t){
   const p=project(0,race.position),h=runnerHeight(),active=race.mode==='running';
@@ -288,13 +354,13 @@ function render(t){
     const rows=race.rows.slice().sort((a,b)=>b.at-a.at);
     for(const r of rows){
       const z=r.at-race.distance;if(z>FAR||z<-66)continue;
-      for(const lane of r.blocked)drawObstacle(z,lane,r.kind);
-      if(!r.checked)drawCoin(z,r.safe,t);
+      for(const lane of r.blocked)drawObstacle(z,lane,r.kinds?.[lane]??0);
+      if(!r.checked)drawPickup(z,r.safe,t,r.collectible);
     }
     drawStreaks(t,race.distance);
-    drawRunner(t);
+    drawEffect();drawRunner(t);
   }else{
-    for(const r of race.rows){const z=r.at;if(z>FAR)continue;for(const lane of r.blocked)drawObstacle(z,lane,r.kind);drawCoin(z,r.safe,t)}
+    for(const r of race.rows){const z=r.at;if(z>FAR)continue;for(const lane of r.blocked)drawObstacle(z,lane,r.kinds?.[lane]??0);drawPickup(z,r.safe,t,r.collectible)}
   }
 }
 let hUpdate=0;
@@ -303,12 +369,21 @@ function frame(ts){
   if(race.mode==='ready')idle+=dt;
   if(race.mode==='running'){
     const oldScore=race.score;race.step(dt);
-    if(race.score>oldScore&&race.mode==='running')note('+'+(race.score-oldScore)+' 知识积分');
+    if(race.pickupCounter!==lastPickup){
+      lastPickup=race.pickupCounter;const p=race.lastPickup;note(p.full?ITEMS[p.item].name+' 已满 · +10 分':'获得 '+ITEMS[p.item].name+' · '+ITEMS[p.item].key+' 使用');
+    }else if(race.score>oldScore&&race.mode==='running')note('+'+(race.score-oldScore)+' 知识积分');
   }
   if(race.mode!==prevMode){if(race.mode==='won'||race.mode==='lost')result();prevMode=race.mode;updateHUD()}
   hUpdate+=dt;if(hUpdate>.06){updateHUD();hUpdate=0}
   if(noticeTime&&ts>noticeTime){$('velocityNote').classList.remove('show');noticeTime=0}
   render(race.mode==='running'?race.elapsed:race.mode==='ready'?idle:race.elapsed);
   requestAnimationFrame(frame);
+}
+const playerUI=createPlayerUI({data,save:saveProfiles,settings:()=>selected,onChanged:()=>{
+  selected=normalizeSettings(active().settings);selected.stage=Math.min(selected.stage,unlocked(selected));menuSync();
+},onClose:()=>{visible('intro');$('profileOpen').focus({preventScroll:true})}});
+$('resultRankBtn').addEventListener('click',()=>{home();visible('center');playerUI.show('rank')});
+for(const [button,panel] of [['profileOpen','profile'],['shopOpen','shop'],['rankOpen','rank']]){
+  $(button).addEventListener('click',()=>{if(race.mode!=='ready')return;visible('center');playerUI.show(panel)});
 }
 menuSync(false);requestAnimationFrame(frame);

@@ -4,9 +4,9 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#080b19"/>
-<meta name="description" content="霓虹疾跑：在赛博朋克知识之路上奔跑，四档难度，两种闯关模式。"/>
+<meta name="description" content="霓虹疾跑：在赛博朋克知识之路上奔跑，四档难度，两种闯关模式，玩家档案、皮肤兑换和道具。"/>
 <title>霓虹疾跑 · NEON RUN</title>
-<link rel="stylesheet" href="./style.css?v=3">
+<link rel="stylesheet" href="./style.css?v=4">
 </head>
 <body>
 <main class="game" id="game" tabindex="-1">
@@ -35,6 +35,11 @@
     <span id="soundLabel">声音已开</span><kbd>M</kbd>
   </button>
   <div class="velocity-note" id="velocityNote" aria-live="polite"></div>
+  <div class="item-flash" id="itemFlash" aria-hidden="true"></div>
+  <div class="inventory" aria-label="道具栏">
+    <button class="item-slot" id="rulerBtn" data-action="ruler" aria-label="使用教尺，Q 键" disabled><kbd>Q</kbd><img src="./ruler.webp" alt=""><span><strong>教尺</strong><small>清除 1 个</small></span><b id="rulerCount">0</b></button>
+    <button class="item-slot" id="bombBtn" data-action="bomb" aria-label="使用能量炸弹，E 键" disabled><kbd>E</kbd><i class="bomb-orb" aria-hidden="true">ϟ</i><span><strong>能量炸弹</strong><small>清屏</small></span><b id="bombCount">0</b></button>
+  </div>
   <div class="lane-hud" aria-hidden="true"><i></i><i class="active"></i><i></i></div>
   <footer class="controls">
     <div class="controls-group"><div class="control-pair"><button class="key" data-action="left" aria-label="向左移动">←</button><button class="key" data-action="right" aria-label="向右移动">→</button></div><div class="control-label">变换赛道</div></div>
@@ -51,6 +56,11 @@
         <div class="eyebrow"><span></span> 在知识的路上狂奔</div>
         <h1>霓虹<span>疾跑</span></h1>
         <div class="english-title">NEON KNOWLEDGE RUN</div>
+        <nav class="player-toolbar" aria-label="玩家中心">
+          <button class="player-button" id="profileOpen"><img id="activeAvatar" src="./runner.webp" alt=""><span><small>当前玩家</small><strong id="activeName">默认玩家</strong></span><span class="toolbar-chevron">›</span></button>
+          <button class="player-button shop-button" id="shopOpen"><i class="chip-icon" aria-hidden="true"></i><span><small>皮肤库</small><strong id="walletLabel">0 分</strong></span><span class="toolbar-chevron">›</span></button>
+          <button class="player-button rank-button" id="rankOpen"><span class="rank-mark" aria-hidden="true">♜</span><span><small>本机</small><strong>排行榜</strong></span></button>
+        </nav>
         <div class="config-section">
           <div class="config-heading">挑战难度 <span id="difficultyDesc">白银 · 中密度</span></div>
           <div class="rank-grid" role="group" aria-label="选择难度">
@@ -76,20 +86,21 @@
           </div>
         </div>
         <div class="stage-selector">
-          <div><small id="unlockedLabel">已解锁第 1 关</small><strong id="stageTitle">第 1 关 · 1 分钟</strong></div>
+          <div class="stage-info"><small id="unlockedLabel">已解锁第 1 关</small><strong id="stageTitle">第 1 关 · 1 分钟</strong><small id="stageScene">霓虹中央大道</small></div><img id="scenePreview" class="scene-preview" src="./city.webp" alt="本关场景预览">
           <div class="stage-controls"><button type="button" id="prevStage" aria-label="上一关">‹</button><button type="button" id="nextStageSelect" aria-label="下一已解锁关卡">›</button></div>
         </div>
-        <p class="objective" id="objective">变道或跳过书堆，坚持 1 分钟即可过关。</p>
+        <p class="objective" id="objective">变道或跳过障碍，坚持 1 分钟即可过关。</p>
         <button class="primary start-button" id="startBtn"><span class="play-triangle"></span><span id="startLabel">开始第 1 关</span></button>
-        <div class="menu-hint">← → 变道　↑ 跳跃　空格开始</div>
+        <div class="menu-hint">← → 变道　↑ 跳跃　Q 教尺　E 炸弹</div>
       </div>
       <div class="character-showcase">
         <div class="character-glow"></div>
         <div class="character-ring"></div>
-        <img class="hero" src="./runner.webp" alt="根据你的头像创作的专属卡通跑酷主角"/>
+        <img class="hero" id="menuHero" src="./runner.webp" alt="当前装备的跑者皮肤"/>
         <div class="knowledge-guide">
-          <div class="knowledge-rule"><div class="book-preview"><img src="./books.webp" alt=""></div><div><strong>跳过或避开书堆</strong><small>每摞 +10 分</small></div></div>
-          <div class="knowledge-rule"><div class="chip-preview"><i class="chip-icon"></i></div><div><strong>收集知识芯片</strong><small>每颗 +20 分</small></div></div>
+          <div class="knowledge-rule"><div class="book-preview"><img src="./shelf.webp" alt=""></div><div><strong>避开障碍 · 收集知识芯片</strong><small>每个障碍 +10 分 · 芯片 +20 分</small></div></div>
+          <div class="knowledge-rule"><div class="book-preview"><img src="./ruler.webp" alt=""></div><div><strong><kbd>Q</kbd> 教尺</strong><small>优先清除当前赛道最近的障碍</small></div></div>
+          <div class="knowledge-rule"><div class="chip-preview"><i class="bomb-orb" aria-hidden="true">ϟ</i></div><div><strong><kbd>E</kbd> 能量炸弹</strong><small>一键清除屏幕中所有障碍</small></div></div>
         </div>
       </div>
     </div>
@@ -105,18 +116,63 @@
         <div><span>距离</span><b id="resultDistance">0m</b></div>
         <div><span>知识积分</span><b id="resultCoins">0</b></div>
       </div>
-      <div class="next-goal hidden" id="nextGoal"></div>
+      <div class="wallet-reward" id="walletReward"></div><div class="next-goal hidden" id="nextGoal"></div>
       <button id="nextBtn" class="primary hidden">进入下一关</button>
       <button id="retryBtn" class="primary">再次挑战</button>
+      <button id="resultRankBtn" class="secondary">查看本机排行榜</button>
       <button id="homeBtn" class="secondary">返回主界面</button>
     </div>
   </section>
   <section class="overlay result hidden" id="paused">
     <div class="result-card pause-card"><div class="eyebrow">游戏已暂停</div><h2>稍作休息</h2><p>挑战进度与音乐均已暂停，准备好就继续。</p><button class="primary" id="resumeBtn">继续挑战</button><button class="secondary" id="restartBtn">重新开始</button><button class="secondary" id="pauseHomeBtn">返回主界面</button></div>
   </section>
+  <section class="overlay player-center hidden" id="center" aria-label="玩家中心">
+    <div class="center-card">
+      <header class="center-header">
+        <div><div class="eyebrow"><span></span> PLAYER HUB</div><h2 id="centerTitle">玩家中心</h2></div>
+        <div class="center-balance"><i class="chip-icon" aria-hidden="true"></i><span><small>可用积分</small><b id="centerWallet">0</b></span></div>
+        <button type="button" id="centerClose" class="center-close" aria-label="返回游戏主菜单">×</button>
+      </header>
+      <nav class="center-tabs" aria-label="玩家中心页面">
+        <button type="button" data-panel="profile" class="active">玩家档案</button>
+        <button type="button" data-panel="shop">皮肤商店</button>
+        <button type="button" data-panel="rank">排行榜</button>
+      </nav>
+      <div class="center-body">
+        <section class="center-page" data-page="profile">
+          <div class="profile-columns">
+            <aside class="profile-sidebar">
+              <h3>切换玩家</h3>
+              <div class="profile-list" id="profileList"></div>
+              <form id="profileForm" class="profile-form"><label for="playerName">玩家名</label><input id="playerName" maxlength="24" placeholder="例如 Amy" required autocomplete="off"><div class="form-buttons"><button type="submit" class="mini-primary">新增玩家</button><button type="button" id="renamePlayer" class="mini-secondary">改名</button></div></form>
+              <div class="backup-actions"><button type="button" id="exportProfiles" class="mini-secondary">导出档案</button><label class="mini-secondary file-label" for="importProfiles">导入档案<input type="file" id="importProfiles" accept="application/json,.json"></label></div>
+              <p class="muted-copy">档案存储在此浏览器。可通过备份在设备间手动迁移、汇总成绩。</p>
+            </aside>
+            <div class="profile-details">
+              <div class="profile-hero"><img id="profileHero" src="./runner.webp" alt=""><div><h3 id="profileName">默认玩家</h3><p id="profileSkin">专属跑者</p><span class="profile-local">本机档案</span></div></div>
+              <div class="profile-stats"><div><span>总获得积分</span><b id="profileEarned">0</b></div><div><span>挑战次数</span><b id="profileRuns">0</b></div><div><span>成功次数</span><b id="profileWins">0</b></div><div><span>已拥有皮肤</span><b id="profileSkins">1</b></div></div>
+              <h3 class="history-title">最近挑战记录</h3>
+              <div class="record-scroll"><table class="record-table"><thead><tr><th>挑战</th><th>结果</th><th>时间</th><th>积分</th><th>获得</th></tr></thead><tbody id="historyList"></tbody></table><p id="historyEmpty" class="empty-state">还没有记录，开始你的第一场挑战吧。</p></div>
+            </div>
+          </div>
+        </section>
+        <section class="center-page hidden" data-page="shop">
+          <p class="panel-intro">用挑战中获得的知识积分兑换原创二次元角色。皮肤只改变外观，不改变能力和难度。</p>
+          <div class="skin-grid" id="skinGrid"></div>
+          <p class="muted-copy">每局获得实际挑战积分；挑战成功另奖励 50 分。兑换后永久保留在该玩家档案中。</p>
+        </section>
+        <section class="center-page hidden" data-page="rank">
+          <div class="leaderboard-top"><p class="panel-intro">按难度和模式分别排名，优先比较已通过关卡，再比较最佳成绩。</p><div class="rank-filters"><label>难度 <select id="rankDifficulty"><option value="bronze">青铜</option><option value="silver">白银</option><option value="gold">黄金</option><option value="king">王者</option></select></label><label>模式 <select id="rankMode"><option value="time">限时挑战</option><option value="score">积分挑战</option></select></label></div></div>
+          <div class="leaderboard-scroll"><table class="record-table leaderboard-table"><thead><tr><th>排名</th><th>玩家</th><th>已通关</th><th id="rankBestLabel">最佳生存</th></tr></thead><tbody id="leaderboardList"></tbody></table><p id="rankEmpty" class="empty-state">此难度还没有挑战记录。</p></div>
+          <p class="muted-copy">本机排行榜仅包含此浏览器内的玩家档案；导入备份后可手动汇总其它设备的成绩，不是实时在线全站排行。</p>
+        </section>
+      </div>
+      <div id="centerMessage" class="center-message" role="status"></div>
+    </div>
+  </section>
   <div class="countdown hidden" id="countdown"></div>
   <div class="sr-only" id="status" role="status"></div>
 </main>
-<script type="module" src="./game.js?v=3"></script>
+<script type="module" src="./game.js?v=4"></script>
 </body>
 </html>

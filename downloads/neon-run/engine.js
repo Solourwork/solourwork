@@ -7,6 +7,8 @@ export const DIFFICULTIES=Object.freeze({
   king:Object.freeze({name:'王者',density:'极高密度',speed:makeSpeed(92),level:3,spacing:268,doubleChance:.63,color:'#eb89ff'}),
 });
 export const CHALLENGES=Object.freeze({time:'限时挑战赛',score:'积分挑战赛'});
+export const OBSTACLES=Object.freeze([{id:'books',name:'书堆'},{id:'shelf',name:'书架'},{id:'eraser',name:'橡皮'},{id:'case',name:'文具盒'}]);
+export const ITEMS=Object.freeze({ruler:{name:'教尺',cap:2,key:'Q'},bomb:{name:'能量炸弹',cap:1,key:'E'}});
 export const SCORE_BOOK=10,SCORE_CHIP=20,FAR=1100,JUMP_DURATION=.95,JUMP_CLEARANCE=.68;
 export const DEFAULT_SETTINGS=Object.freeze({difficulty:'silver',challenge:'time',stage:1});
 export const stageTarget=(challenge,stage)=>{
@@ -15,6 +17,7 @@ export const stageTarget=(challenge,stage)=>{
 };
 export const progressKey=({difficulty,challenge})=>difficulty+':'+challenge;
 export function normalizeSettings(s={}){
+  s=s||{};
   return {difficulty:Object.hasOwn(DIFFICULTIES,s.difficulty)?s.difficulty:DEFAULT_SETTINGS.difficulty,
     challenge:Object.hasOwn(CHALLENGES,s.challenge)?s.challenge:DEFAULT_SETTINGS.challenge,
     stage:Number.isSafeInteger(Number(s.stage))&&Number(s.stage)>=1?Number(s.stage):1};
@@ -23,7 +26,8 @@ export class Race {
   constructor(random=Math.random,settings=DEFAULT_SETTINGS){this.random=random;this.reset(settings)}
   reset(settings=this.settings){
     this.settings=normalizeSettings(settings);this.mode='ready';this.elapsed=0;this.distance=0;this.coins=0;
-    this.score=0;this.passedBooks=0;this.jumpStarted=-Infinity;this.lane=1;this.position=1;this.rows=[];this.lastRow=0;
+    this.score=0;this.passedBooks=0;this.jumpStarted=-Infinity;this.lane=1;this.position=1;this.rows=[];this.lastRow=0;this.rowCount=0;
+    this.inventory={ruler:0,bomb:0};this.lastPickup=null;this.pickupCounter=0;this.effect=null;
     this.flash=0;this.reason='';this.fill();
   }
   get difficulty(){return DIFFICULTIES[this.settings.difficulty]}
@@ -44,17 +48,36 @@ export class Race {
   fill(){
     while(this.lastRow < this.distance+FAR+350){
       const d=this.difficulty;
-      // Higher ranks have shorter gaps and a greater chance of two obstructed lanes.
-      // Never block all three; the shortest spacing is still traversable at maximum speed.
       const tightening=Math.min(.08,this.elapsed*.00035);
       const space=this.lastRow===0?525:Math.max(245,d.spacing*(1-tightening))+this.random()*62;
-      this.lastRow+=space;
+      this.lastRow+=space;this.rowCount++;
       const safe=Math.floor(this.random()*3);
       const remaining=[0,1,2].filter(n=>n!==safe);
       const double=this.lastRow>800&&this.random()<Math.min(.84,d.doubleChance+Math.min(.14,this.elapsed*.001));
       const blocked=double?remaining:[remaining[Math.floor(this.random()*remaining.length)]];
-      this.rows.push({at:this.lastRow,safe,blocked,kind:Math.floor(this.random()*3),checked:false,collected:false});
+      // Intentionally introduce both tools early, then distribute regularly.
+      const n=this.rowCount,collectible=n%10===2?'ruler':n%10===5?'bomb':n%10===8?'ruler':'chip';
+      const kinds=Object.fromEntries(blocked.map(l=>[l,Math.floor(this.random()*OBSTACLES.length)]));
+      this.rows.push({at:this.lastRow,safe,blocked,kinds,collectible,checked:false,collected:false});
     }
+  }
+  useItem(item){
+    if(this.mode!=='running'||!Object.hasOwn(ITEMS,item)||this.inventory[item]<1)return {ok:false,count:0};
+    const visible=this.rows.filter(r=>!r.checked&&r.at>=this.distance&&r.at-this.distance<=FAR&&r.blocked.length).sort((a,b)=>a.at-b.at);
+    if(!visible.length)return {ok:false,count:0};
+    let targets=[];
+    if(item==='ruler'){
+      // Prioritize the nearest obstacle directly in the selected lane, then the nearest on-screen obstacle.
+      const row=visible.find(r=>r.blocked.includes(this.lane))||visible[0];
+      const lane=row.blocked.includes(this.lane)?this.lane:row.blocked[0];
+      targets=[{row,lane}];
+    }else{targets=visible.flatMap(row=>row.blocked.map(lane=>({row,lane})))}
+    const points=targets.map(({row,lane})=>({at:row.at,lane,kind:row.kinds?.[lane]??0}));
+    for(const {row,lane} of targets)row.blocked=row.blocked.filter(l=>l!==lane);
+    this.inventory[item]--;this.score+=targets.length*SCORE_BOOK;this.passedBooks+=targets.length;
+    this.effect={item,start:this.elapsed,points};this.flash=.35;
+    if(!this.isTime&&this.score>=this.target)this.mode='won';
+    return {ok:true,count:targets.length};
   }
   step(dt){
     if(this.mode!=='running'||!Number.isFinite(dt)||dt<=0)return;
@@ -64,19 +87,24 @@ export class Race {
     this.position+=(this.lane-this.position)*Math.min(1,dt*14);
     if(Math.abs(this.position-this.lane)<.002)this.position=this.lane;
     this.flash=Math.max(0,this.flash-dt);
+    if(this.effect&&this.elapsed-this.effect.start>.65)this.effect=null;
     for(const row of this.rows){
       if(row.checked||this.distance<row.at)continue;
       if(before<=row.at&&this.distance>=row.at){
         row.checked=true;
         const collisionTime=previousTime+(row.at-before)/this.speed.units;
         const cleared=this.jumpHeightAt(collisionTime)>=JUMP_CLEARANCE;
-        if(!cleared&&row.blocked.some(l=>Math.abs(this.position-l)<.51)){
-          this.mode='lost';this.reason='撞上书堆';return;
+        const hit=!cleared&&row.blocked.find(l=>Math.abs(this.position-l)<.51);
+        if(hit!==false&&hit!==undefined){
+          this.mode='lost';this.reason='撞上'+(OBSTACLES[row.kinds?.[hit]??0]?.name??'障碍');return;
         }
         this.passedBooks+=row.blocked.length;
         this.score+=row.blocked.length*SCORE_BOOK;
         if(Math.abs(this.position-row.safe)<.49){
-          row.collected=true;this.coins++;this.score+=SCORE_CHIP;this.flash=.35;
+          row.collected=true;const item=row.collectible||'chip';
+          if(item==='chip'){this.coins++;this.score+=SCORE_CHIP;this.flash=.35;}
+          else if(this.inventory[item]<ITEMS[item].cap){this.inventory[item]++;this.lastPickup={item,full:false};this.pickupCounter++;this.flash=.35;}
+          else{this.score+=SCORE_BOOK;this.lastPickup={item,full:true};this.pickupCounter++;this.flash=.35;}
         }
         if(!this.isTime&&this.score>=this.target){this.mode='won';return}
       }
