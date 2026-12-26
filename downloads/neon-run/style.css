@@ -15,3 +15,55 @@
 @media(max-width:960px){.sound-button{right:20px;top:91px}}
 @media(max-width:700px){.sound-button{right:12px;top:80px;padding:6px 8px;font-size:10px}.sound-button svg{width:16px;height:16px}.sound-button kbd{display:none}}
 @media(max-height:560px) and (max-width:700px){.sound-button{top:69px;right:12px}.sound-button span{display:none}}
+
+/* Knowledge challenge configuration. The original neon playfield remains unchanged. */
+.intro{padding:78px 18px 58px}
+.challenge-menu{width:min(1000px,95vw);grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:27px;padding:28px 32px 26px;min-height:0;max-height:calc(100dvh - 135px);overflow:auto;scrollbar-width:thin;scrollbar-color:#4ee3cd51 transparent}
+.challenge-menu h1{font-size:clamp(42px,4.7vw,67px);letter-spacing:-3px;margin-top:8px}
+.challenge-menu .english-title{font-size:13px;margin-top:4px;letter-spacing:2.3px}
+.config-section{margin-top:17px}
+.config-heading{display:flex;align-items:center;justify-content:space-between;font-weight:800;font-size:14px;color:#eef4ff;margin-bottom:7px;gap:6px}
+.config-heading>span{font-size:11px;font-weight:600;color:#9eafd0}
+.rank-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.rank{--rank-color:#d69a70;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:9px 3px 8px;min-width:0;min-height:107px;border:1px solid #8ca4d32b;background:#0b1326c4;border-radius:9px;color:var(--rank-color);transition:background .18s,border-color .18s,transform .18s}
+.rank:hover{border-color:var(--rank-color);transform:translateY(-1px)}
+.rank.selected{border-color:var(--rank-color);background:color-mix(in srgb,var(--rank-color) 13%,#0c1325);box-shadow:inset 0 0 13px color-mix(in srgb,var(--rank-color) 17%,transparent),0 0 13px color-mix(in srgb,var(--rank-color) 16%,transparent)}
+.rank.selected:after{content:"";position:absolute;width:6px;height:6px;right:7px;top:7px;background:currentColor;border-radius:50%;box-shadow:0 0 8px currentColor}
+.rank-silver{--rank-color:#b8d3e9}.rank-gold{--rank-color:#ffd26f}.rank-king{--rank-color:#eb89ff}
+.rank-gem{display:grid;place-items:center;width:27px;height:27px;clip-path:polygon(50% 0,95% 24%,95% 72%,50% 100%,5% 72%,5% 24%);background:linear-gradient(145deg,#fff9,currentColor 48%,#ffffff38 49%,#fff2);color:var(--rank-color)}
+.rank-gem i{display:block;width:12px;height:12px;transform:rotate(45deg);background:#0d1826;box-shadow:inset 0 0 0 1px #ffffff50}
+.king-gem{clip-path:polygon(0 26%,27% 48%,50% 0,73% 48%,100% 26%,88% 92%,12% 92%);height:27px}
+.king-gem i{width:8px;height:8px}
+.rank strong{font-size:15px;line-height:1.05;letter-spacing:1px}.rank small{font:750 10px ui-monospace,monospace;line-height:1.1;white-space:nowrap}.rank-density{font-size:10px;color:#b3c0d5;white-space:nowrap;letter-spacing:.2px}
+.mode-section{margin-top:13px}.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mode-choice{display:flex;align-items:center;gap:8px;min-width:0;background:#0b1326bd;text-align:left;border:1px solid #8ca4d330;border-radius:9px;padding:10px 10px;color:#cad8e9}
+.mode-choice.selected{color:var(--cyan);border-color:#55f4dc9c;background:#0e2d35aa;box-shadow:inset 0 0 14px #46e8c920}.mode-choice:hover{border-color:var(--cyan)}
+.mode-icon{display:grid;place-items:center;width:28px;height:28px;flex-shrink:0}.mode-icon svg{width:24px;height:24px}.mode-choice strong{display:block;font-size:14px;white-space:nowrap;line-height:1.3}.mode-choice small{display:block;font-size:10px;margin-top:4px;white-space:nowrap;color:#9dadc5}
+.stage-selector{display:flex;justify-content:space-between;align-items:center;min-height:55px;gap:9px;padding:8px 10px 8px 14px;border-radius:9px;background:linear-gradient(120deg,#27455775,#1a163b66);border:1px solid #75dbdc35;margin-top:13px}
+.stage-selector small,.stage-selector strong{display:block}.stage-selector small{font-size:10px;color:#acbdd4;letter-spacing:.5px}.stage-selector strong{font-size:17px;color:#eafffb;margin-top:3px;font-weight:850}
+.stage-controls{display:flex;gap:6px;flex-shrink:0}.stage-controls button{width:35px;height:34px;font-size:24px;line-height:1;border:1px solid #7193be55;background:#121e32;border-radius:6px;color:#c8e5f3}.stage-controls button:enabled:hover{border-color:var(--cyan);color:var(--cyan)}
+.challenge-menu .objective{max-width:none;color:#b4c5db;font-size:12px;line-height:1.45;margin:8px 0 10px;min-height:17px}
+.challenge-menu .start-button{max-width:none;min-height:50px;letter-spacing:1px}.challenge-menu .menu-hint{max-width:none;font-size:11px;margin-top:8px;letter-spacing:.35px}
+.challenge-menu .character-showcase{min-height:400px;align-self:stretch;overflow:hidden}.challenge-menu .hero{height:74%;width:118%;max-height:410px;top:2%;object-fit:contain}.challenge-menu .character-ring,.challenge-menu .character-glow{top:6%;width:93%}
+.knowledge-guide{position:absolute;left:0;right:0;bottom:2%;z-index:2;display:flex;flex-direction:column;gap:7px}
+.knowledge-rule{display:flex;align-items:center;gap:10px;padding:7px 10px;background:#0b152cb5;border:1px solid #89a1d832;border-radius:9px}
+.knowledge-rule strong{display:block;font-size:13px;color:#e4f4fe;white-space:nowrap}.knowledge-rule small{display:block;color:#afc0d5;font-size:11px;margin-top:3px}
+.book-preview,.chip-preview{width:55px;height:44px;display:grid;place-items:center;flex-shrink:0}.book-preview img{width:100%;height:100%;object-fit:contain}.chip-preview .chip-icon{width:21px;height:21px;margin:0}
+.hud-goal{font-size:11px;font-weight:700;color:#a7bdd2;margin-top:5px;letter-spacing:.8px;white-space:nowrap}
+.timer.score-timer{font-size:clamp(34px,4vw,58px);letter-spacing:-1.6px}.timer.score-timer span{font-size:.40em;letter-spacing:-.5px;margin-left:5px}
+.next-goal{font-size:13px;font-weight:700;color:#bce7df;background:#1c4e4b59;border:1px solid #75dfd33d;border-radius:8px;padding:10px;margin:-7px 0 16px}
+.result-card{max-height:calc(100dvh - 130px);overflow:auto}
+.result-card .secondary + .secondary{padding-top:4px}
+.result-stats b{font-size:clamp(16px,2vw,22px)}
+@media(max-height:760px) and (min-width:701px){
+  .intro{padding:56px 18px 38px}.challenge-menu{max-height:calc(100dvh - 95px);padding:20px 28px;gap:20px}.challenge-menu h1{font-size:48px}.config-section{margin-top:12px}.mode-section{margin-top:10px}.rank{min-height:91px;padding:6px 2px;gap:3px}.rank-gem{width:22px;height:22px}.stage-selector{margin-top:10px}.challenge-menu .character-showcase{min-height:330px}.challenge-menu .hero{height:72%;top:0}.knowledge-guide{bottom:0;gap:5px}.knowledge-rule{padding:6px 8px}.book-preview,.chip-preview{height:36px;width:48px}
+}
+@media(max-width:700px){
+  .intro{padding:64px 10px 62px}.challenge-menu{max-height:calc(100dvh - 126px);width:min(500px,100%);padding:17px 14px 18px;display:flex;flex-direction:column;align-items:stretch;gap:12px}.challenge-menu .menu-content{width:100%}.challenge-menu .character-showcase{display:none}.challenge-menu h1{font-size:44px;letter-spacing:-1.8px}.challenge-menu .eyebrow{font-size:11px}.challenge-menu .english-title{font-size:11px}.config-section{margin-top:13px}.config-heading{font-size:13px}.rank-grid{gap:5px}.rank{padding:7px 1px;min-height:90px;gap:3px}.rank strong{font-size:14px}.rank small{font-size:9px}.rank-gem{width:22px;height:22px}.rank-density{font-size:9px}.mode-choice{padding:8px 6px;gap:5px}.mode-icon{width:20px;height:20px}.mode-icon svg{width:20px;height:20px}.mode-choice strong{font-size:12px}.mode-choice small{font-size:9px}.stage-selector{min-height:48px;margin-top:10px;padding:6px 7px 6px 9px}.stage-selector strong{font-size:15px}.stage-controls button{width:30px;height:30px}.challenge-menu .objective{font-size:11px;margin-bottom:8px}.challenge-menu .start-button{min-height:45px;font-size:15px}.hud-goal{font-size:9px;letter-spacing:0}.timer.score-timer{font-size:29px}.result-card{max-height:calc(100dvh - 150px)}.result-stats{margin-bottom:14px}
+}
+@media(max-width:360px){.mode-choice small{font-size:8px}.mode-choice strong{font-size:11px}.rank small{font-size:8px}.rank-density{font-size:8px}.rank strong{font-size:13px}}
+
+/* Keep decorative geometry from creating scrollable overflow in the menu. */
+.challenge-menu{overflow-x:hidden;overflow-y:auto}
+.challenge-menu:after{display:none}
+.challenge-menu .hero{height:68%;top:0}

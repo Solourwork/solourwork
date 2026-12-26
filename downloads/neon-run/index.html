@@ -2,11 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#080b19"/>
-<meta name="description" content="霓虹疾跑：专属卡通角色、赛博朋克城市与60秒极限生存。"/>
+<meta name="description" content="霓虹疾跑：在赛博朋克知识之路上奔跑，四档难度，两种闯关模式。"/>
 <title>霓虹疾跑 · NEON RUN</title>
-<link rel="stylesheet" href="./style.css?v=2">
+<link rel="stylesheet" href="./style.css?v=3">
 </head>
 <body>
 <main class="game" id="game" tabindex="-1">
@@ -18,18 +18,18 @@
       <div><div class="wordmark">NEON<span>RUN</span></div><div class="brand-sub">霓虹疾跑</div></div>
     </div>
     <div class="timer-panel">
-      <div class="timer-label"><span class="live-light"></span> 生存挑战 <span class="timer-divider"></span> 倒计时</div>
+      <div class="timer-label"><span class="live-light"></span><span id="hudMode">限时挑战</span><span class="timer-divider"></span><span id="hudStage">第 1 关</span></div>
       <div class="timer" id="timer">01:00<span>.0</span></div>
-      <div class="timer-track"><div id="timerBar"></div></div>
+      <div class="timer-track"><div id="timerBar"></div></div><div class="hud-goal" id="hudGoal">目标 1 分钟</div>
     </div>
     <div class="stats">
-      <div class="stat speed-stat"><span>当前速度</span><div><b id="speed">60</b><small> KM/H</small></div><div class="speed-bars" id="speedBars"><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="stat speed-stat"><span>难度速度</span><div><b id="speed">60</b><small> KM/H</small></div><div class="speed-bars" id="speedBars"><i></i><i></i><i></i><i></i></div></div>
       <div class="stat distance-stat"><span>已跑距离</span><div><b id="distance">0</b><small> M</small></div></div>
-      <div class="stat coin-stat"><span>能量芯片</span><div><i class="chip-icon"></i><b id="coins">0</b></div></div>
+      <div class="stat coin-stat"><span>知识积分</span><div><i class="chip-icon"></i><b id="coins">0</b></div></div>
       <button id="pauseBtn" class="icon-button" aria-label="暂停游戏" title="暂停 / P"><span class="pause-icon"></span></button>
     </div>
   </header>
-  <div class="zone"><span class="zone-indicator"></span><span>霓虹城 · 第 07 区</span><span class="zone-line"></span></div>
+  <div class="zone"><span class="zone-indicator"></span><span id="zoneText">白银 · 知识之路</span><span class="zone-line"></span></div>
   <button id="soundBtn" class="sound-button" type="button" aria-pressed="false" aria-label="关闭声音" title="关闭声音 / M">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3" fill="currentColor" stroke="none"/><path class="sound-wave" d="M15.5 9c1.7 1.7 1.7 4.3 0 6M18.5 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="sound-cross" d="m15.5 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
     <span id="soundLabel">声音已开</span><kbd>M</kbd>
@@ -39,31 +39,58 @@
   <footer class="controls">
     <div class="controls-group"><div class="control-pair"><button class="key" data-action="left" aria-label="向左移动">←</button><button class="key" data-action="right" aria-label="向右移动">→</button></div><div class="control-label">变换赛道</div></div>
     <div class="control-sep"></div>
-    <div class="controls-group speed-controls"><div class="control-pair"><button class="key" data-action="up" aria-label="加速">↑</button><button class="key" data-action="down" aria-label="减速">↓</button></div><div class="control-label">加速 / 减速</div></div>
+    <div class="controls-group jump-controls"><div class="control-pair"><button class="key" data-action="jump" aria-label="跳跃">↑</button></div><div class="control-label">跳跃</div></div>
     <div class="control-sep pause-sep"></div>
     <div class="controls-group pause-control"><button class="key key-text" data-action="pause" aria-label="暂停或继续">P</button><div class="control-label">暂停</div></div>
-    <div class="footer-best"><span>最佳生存</span><b id="best">00:00</b></div>
+    <div class="footer-best"><span id="bestLabel">最佳生存</span><b id="best">00:00</b></div>
   </footer>
   <div class="vignette" id="vignette"></div>
   <section class="overlay intro" id="intro">
-    <div class="menu-card">
+    <div class="menu-card challenge-menu">
       <div class="menu-content">
-        <div class="eyebrow"><span></span> 60 秒极限挑战</div>
+        <div class="eyebrow"><span></span> 在知识的路上狂奔</div>
         <h1>霓虹<span>疾跑</span></h1>
-        <div class="english-title">NEON SURVIVAL RUN</div>
-        <p>穿越未来霓虹之都。躲避障碍、穿梭于三条赛道，坚持 60 秒即可成功。</p>
-        <div class="brief-controls">
-          <div><span class="little-keys"><kbd>←</kbd><kbd>→</kbd></span><span>左右闪避</span></div>
-          <div><span class="little-keys"><kbd>↑</kbd><kbd>↓</kbd></span><span>调整速度</span></div>
+        <div class="english-title">NEON KNOWLEDGE RUN</div>
+        <div class="config-section">
+          <div class="config-heading">挑战难度 <span id="difficultyDesc">白银 · 中密度</span></div>
+          <div class="rank-grid" role="group" aria-label="选择难度">
+            <button type="button" class="rank rank-bronze" data-difficulty="bronze" aria-pressed="false">
+              <span class="rank-gem bronze-gem"><i></i></span><strong>青铜</strong><small>48 KM/H</small><span class="rank-density">低密度</span>
+            </button>
+            <button type="button" class="rank rank-silver selected" data-difficulty="silver" aria-pressed="true">
+              <span class="rank-gem silver-gem"><i></i></span><strong>白银</strong><small>60 KM/H</small><span class="rank-density">中密度</span>
+            </button>
+            <button type="button" class="rank rank-gold" data-difficulty="gold" aria-pressed="false">
+              <span class="rank-gem gold-gem"><i></i></span><strong>黄金</strong><small>76 KM/H</small><span class="rank-density">高密度</span>
+            </button>
+            <button type="button" class="rank rank-king" data-difficulty="king" aria-pressed="false">
+              <span class="rank-gem king-gem"><i></i></span><strong>王者</strong><small>92 KM/H</small><span class="rank-density">极高密度</span>
+            </button>
+          </div>
         </div>
-        <button class="primary start-button" id="startBtn"><span class="play-triangle"></span> 开始挑战</button>
-        <div class="menu-hint">按空格键也可开始 · 音乐随速度变化</div>
+        <div class="config-section mode-section">
+          <div class="config-heading">挑战模式</div>
+          <div class="mode-grid" role="group" aria-label="选择挑战模式">
+            <button type="button" class="mode-choice selected" data-challenge="time" aria-pressed="true"><span class="mode-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.8"/><path d="M12 7v5l3 2"/></svg></span><div><strong>限时挑战赛</strong><small>1 分钟 → 2 分钟 → …</small></div></button>
+            <button type="button" class="mode-choice" data-challenge="score" aria-pressed="false"><span class="mode-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 2.8 3 6.2 6.9.9-5 4.8 1.2 6.8-6.1-3.2-6.1 3.2 1.2-6.8-5-4.8 6.9-.9z"/></svg></span><div><strong>积分挑战赛</strong><small>100 → 500 → 1000 分</small></div></button>
+          </div>
+        </div>
+        <div class="stage-selector">
+          <div><small id="unlockedLabel">已解锁第 1 关</small><strong id="stageTitle">第 1 关 · 1 分钟</strong></div>
+          <div class="stage-controls"><button type="button" id="prevStage" aria-label="上一关">‹</button><button type="button" id="nextStageSelect" aria-label="下一已解锁关卡">›</button></div>
+        </div>
+        <p class="objective" id="objective">变道或跳过书堆，坚持 1 分钟即可过关。</p>
+        <button class="primary start-button" id="startBtn"><span class="play-triangle"></span><span id="startLabel">开始第 1 关</span></button>
+        <div class="menu-hint">← → 变道　↑ 跳跃　空格开始</div>
       </div>
       <div class="character-showcase">
         <div class="character-glow"></div>
         <div class="character-ring"></div>
         <img class="hero" src="./runner.webp" alt="根据你的头像创作的专属卡通跑酷主角"/>
-        <div class="character-caption"><span></span> 专属跑者</div>
+        <div class="knowledge-guide">
+          <div class="knowledge-rule"><div class="book-preview"><img src="./books.webp" alt=""></div><div><strong>跳过或避开书堆</strong><small>每摞 +10 分</small></div></div>
+          <div class="knowledge-rule"><div class="chip-preview"><i class="chip-icon"></i></div><div><strong>收集知识芯片</strong><small>每颗 +20 分</small></div></div>
+        </div>
       </div>
     </div>
   </section>
@@ -76,18 +103,20 @@
       <div class="result-stats">
         <div><span>生存时长</span><b id="resultTime">60.0s</b></div>
         <div><span>距离</span><b id="resultDistance">0m</b></div>
-        <div><span>芯片</span><b id="resultCoins">0</b></div>
+        <div><span>知识积分</span><b id="resultCoins">0</b></div>
       </div>
+      <div class="next-goal hidden" id="nextGoal"></div>
+      <button id="nextBtn" class="primary hidden">进入下一关</button>
       <button id="retryBtn" class="primary">再次挑战</button>
       <button id="homeBtn" class="secondary">返回主界面</button>
     </div>
   </section>
   <section class="overlay result hidden" id="paused">
-    <div class="result-card pause-card"><div class="eyebrow">游戏已暂停</div><h2>稍作休息</h2><p>倒计时已停止，准备好就继续。</p><button class="primary" id="resumeBtn">继续挑战</button><button class="secondary" id="restartBtn">重新开始</button><button class="secondary" id="pauseHomeBtn">返回主界面</button></div>
+    <div class="result-card pause-card"><div class="eyebrow">游戏已暂停</div><h2>稍作休息</h2><p>挑战进度与音乐均已暂停，准备好就继续。</p><button class="primary" id="resumeBtn">继续挑战</button><button class="secondary" id="restartBtn">重新开始</button><button class="secondary" id="pauseHomeBtn">返回主界面</button></div>
   </section>
   <div class="countdown hidden" id="countdown"></div>
   <div class="sr-only" id="status" role="status"></div>
 </main>
-<script type="module" src="./game.js?v=2"></script>
+<script type="module" src="./game.js?v=3"></script>
 </body>
 </html>

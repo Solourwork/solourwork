@@ -1,35 +1,96 @@
-import {Race,FAR,DURATION,SPEEDS} from './engine.js';
-import {GameAudio} from './audio.js?v=2';
+import {Race,FAR,DIFFICULTIES,CHALLENGES,DEFAULT_SETTINGS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=3';
+import {GameAudio} from './audio.js?v=3';
 const sound=new GameAudio();
 const $=id=>document.getElementById(id);
-const canvas=$('scene'),ctx=canvas.getContext('2d',{alpha:false}),race=new Race();
-const runner=new Image(),city=new Image();runner.src='./runner.webp';city.src='./city.webp';
+const loadJSON=(key,fallback)=>{try{const value=JSON.parse(localStorage.getItem(key));return value??fallback}catch{return fallback}};
+const saveJSON=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value))}catch{}};
+let selected=normalizeSettings(loadJSON('neon-run-settings-v3',DEFAULT_SETTINGS));
+const savedProgress=loadJSON('neon-run-progress-v3',{});
+const progress=savedProgress&&typeof savedProgress==='object'?savedProgress:{};
+const savedBest=loadJSON('neon-run-records-v3',{});
+const records=savedBest&&typeof savedBest==='object'?savedBest:{};
+try{const old=Number(localStorage.getItem('neon-run-best')||0);if(Number.isFinite(old)&&!records['silver:time'])records['silver:time']=old}catch{}
+const unlocked=s=>Math.max(1,Math.floor(Number(progress[progressKey(s)]))||1);
+selected.stage=Math.min(selected.stage,unlocked(selected));
+const canvas=$('scene'),ctx=canvas.getContext('2d',{alpha:false}),race=new Race(Math.random,selected);
+const runner=new Image(),city=new Image(),books=new Image();runner.src='./runner.webp';city.src='./city.webp';books.src='./books.webp';
+let bookBounds=null;
+books.onload=()=>{
+  // Measure the transparent margin once so the road obstacle fills its hit area.
+  try{const c=document.createElement('canvas');c.width=books.naturalWidth;c.height=books.naturalHeight;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(books,0,0);const a=x.getImageData(0,0,c.width,c.height).data;
+    let l=c.width,r=0,t=c.height,b=0;for(let y=0;y<c.height;y++)for(let i=0;i<c.width;i++)if(a[(y*c.width+i)*4+3]>28){l=Math.min(l,i);r=Math.max(r,i);t=Math.min(t,y);b=Math.max(b,y)}
+    if(r>l&&b>t)bookBounds=[l,t,r-l+1,b-t+1];
+  }catch{}
+};
 let W=1,H=1,DPR=1,now=0,last=performance.now(),idle=0,prevMode=race.mode,noticeTime=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const overlayNames=['intro','result','paused'];
 function visible(name){for(const id of overlayNames)$(id).classList.toggle('hidden',id!==name)}
-function safeStorageGet(){try{return Number(localStorage.getItem('neon-run-best')||0)}catch{return 0}}
-function safeStorageSet(v){try{localStorage.setItem('neon-run-best',String(v))}catch{}}
-let best=safeStorageGet();function timeFormat(t){const s=Math.max(0,Math.floor(t));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
-function syncBest(){$('best').textContent=timeFormat(best)}
-syncBest();
+function timeFormat(t){const s=Math.max(0,Math.floor(t));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function targetLabel(s){return s.challenge==='time'?(stageTarget(s.challenge,s.stage)/60)+' 分钟':stageTarget(s.challenge,s.stage).toLocaleString('zh-CN')+' 分'}
+function syncBest(){const s=race.settings,v=Number(records[progressKey(s)])||0;$('bestLabel').textContent=s.challenge==='time'?'最佳生存':'最高积分';$('best').textContent=s.challenge==='time'?timeFormat(v):Math.round(v).toLocaleString('zh-CN')}
+function saveSelection(){saveJSON('neon-run-settings-v3',selected)}
+function menuSync(reset=true){
+  const max=unlocked(selected);
+  selected.stage=Math.max(1,Math.min(max,selected.stage));
+  if(reset)race.reset(selected);
+  const d=DIFFICULTIES[selected.difficulty];
+  document.querySelectorAll('[data-difficulty]').forEach(btn=>{const on=btn.dataset.difficulty===selected.difficulty;btn.classList.toggle('selected',on);btn.setAttribute('aria-pressed',String(on))});
+  document.querySelectorAll('[data-challenge]').forEach(btn=>{const on=btn.dataset.challenge===selected.challenge;btn.classList.toggle('selected',on);btn.setAttribute('aria-pressed',String(on))});
+  $('difficultyDesc').textContent=d.name+' · '+d.density;
+  $('difficultyDesc').style.color=d.color;
+  $('unlockedLabel').textContent='已解锁第 '+max+' 关';
+  $('stageTitle').textContent='第 '+selected.stage+' 关 · '+targetLabel(selected);
+  $('prevStage').disabled=selected.stage<=1;$('nextStageSelect').disabled=selected.stage>=max;
+  $('objective').textContent=selected.challenge==='time'?'变道或跳过书堆，坚持 '+targetLabel(selected)+' 即可过关。':'每越过或避开一摞书 +10 分，芯片 +20 分，达到 '+targetLabel(selected)+' 过关。';
+  $('startLabel').textContent='开始第 '+selected.stage+' 关';
+  saveSelection();syncBest();updateHUD();
+}
+function chooseSettings(changes){
+  if(race.mode!=='ready')return;
+  selected=normalizeSettings({...selected,...changes});selected.stage=unlocked(selected);menuSync();
+}
+document.querySelectorAll('[data-difficulty]').forEach(b=>b.addEventListener('click',()=>chooseSettings({difficulty:b.dataset.difficulty})));
+document.querySelectorAll('[data-challenge]').forEach(b=>b.addEventListener('click',()=>chooseSettings({challenge:b.dataset.challenge})));
+$('prevStage').addEventListener('click',()=>{if(race.mode==='ready'&&selected.stage>1){selected.stage--;menuSync()}});
+$('nextStageSelect').addEventListener('click',()=>{if(race.mode==='ready'&&selected.stage<unlocked(selected)){selected.stage++;menuSync()}});
 function resize(){DPR=Math.min(2,devicePixelRatio||1);W=canvas.clientWidth;H=canvas.clientHeight;canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
 window.addEventListener('resize',resize);resize();
-function start(){race.start();sound.start(race.level);prevMode='running';visible(null);$('vignette').classList.remove('hit');$('status').textContent='挑战开始，60秒内躲避障碍！';$('game').focus({preventScroll:true});note('挑战开始！');updateHUD()}
-function home(){sound.home();race.reset();prevMode='ready';visible('intro');$('vignette').classList.remove('hit');updateHUD();$('startBtn').focus()}
-function pause(){if(race.mode==='running'){race.pause();sound.pause();prevMode='paused';visible('paused');$('status').textContent='暂停';$('resumeBtn').focus()}else if(race.mode==='paused'){race.resume();sound.resume();prevMode='running';visible(null);$('game').focus({preventScroll:true});$('status').textContent='继续挑战'}updateHUD()}
+function start(){
+  selected.stage=Math.min(unlocked(selected),selected.stage);saveSelection();
+  race.start(selected);sound.start(race.level,race.speed.km);prevMode='running';visible(null);
+  $('vignette').classList.remove('hit');$('status').textContent='第 '+selected.stage+' 关，目标 '+targetLabel(selected)+'。';
+  $('game').focus({preventScroll:true});note('第 '+selected.stage+' 关 · 开始！');syncBest();updateHUD()
+}
+function advance(){
+  if(race.mode!=='won')return;
+  selected=normalizeSettings({...race.settings,stage:race.settings.stage+1});
+  selected.stage=Math.min(unlocked(selected),selected.stage);start();
+}
+function home(){
+  sound.home();if(race.mode==='won')selected=normalizeSettings({...race.settings,stage:Math.min(unlocked(race.settings),race.settings.stage+1)});
+  prevMode='ready';visible('intro');$('vignette').classList.remove('hit');menuSync();$('startBtn').focus({preventScroll:true})
+}
+function pause(){if(race.mode==='running'){race.pause();sound.pause();prevMode='paused';visible('paused');$('status').textContent='暂停';$('resumeBtn').focus({preventScroll:true})}else if(race.mode==='paused'){race.resume();sound.resume();prevMode='running';visible(null);$('game').focus({preventScroll:true});$('status').textContent='继续挑战'}updateHUD()}
 function result(){
   sound.finish(race.mode);
-  best=Math.max(best,race.elapsed);safeStorageSet(best);syncBest();
-  const win=race.mode==='won',card=$('result').querySelector('.result-card');
+  const s=race.settings,key=progressKey(s),value=race.isTime?race.elapsed:race.score;
+  records[key]=Math.max(Number(records[key])||0,value);saveJSON('neon-run-records-v3',records);syncBest();
+  const win=race.mode==='won',card=$('result').querySelector('.result-card'),next={...s,stage:s.stage+1};
+  if(win){progress[key]=Math.max(unlocked(s),next.stage);saveJSON('neon-run-progress-v3',progress)}
   card.classList.toggle('win',win);card.classList.toggle('lose',!win);
   $('resultSymbol').textContent=win?'✓':'!';
-  $('resultEyebrow').textContent=win?'任务完成':'挑战中断';
-  $('resultTitle').textContent=win?'挑战成功！':'撞上障碍了';
-  $('resultMessage').textContent=win?'你成功在霓虹城中坚持了 60 秒！':'换条赛道，或适当减速，再来一次。';
-  $('resultTime').textContent=race.elapsed.toFixed(1)+'s';$('resultDistance').textContent=Math.round(race.distance*.1)+'m';$('resultCoins').textContent=race.coins;
+  $('resultEyebrow').textContent=DIFFICULTIES[s.difficulty].name+' · '+CHALLENGES[s.challenge]+' · 第 '+s.stage+' 关';
+  $('resultTitle').textContent=win?'第 '+s.stage+' 关通过！':'撞上书堆了';
+  $('resultMessage').textContent=win?(race.isTime?'你成功坚持了 '+targetLabel(s)+'！':'你达到了 '+targetLabel(s)+' 的知识积分目标！'):'目标 '+targetLabel(s)+'。灵活变道或提前跳过书堆，再试一次。';
+  $('resultTime').textContent=race.elapsed>=60?timeFormat(race.elapsed):race.elapsed.toFixed(1)+'s';
+  $('resultDistance').textContent=Math.round(race.distance*.1)+'m';$('resultCoins').textContent=race.score.toLocaleString('zh-CN');
+  $('nextGoal').classList.toggle('hidden',!win);$('nextGoal').textContent='下一关 · '+targetLabel(next);
+  $('nextBtn').classList.toggle('hidden',!win);$('nextBtn').textContent='进入第 '+next.stage+' 关';
+  $('retryBtn').className=win?'secondary':'primary';$('retryBtn').textContent=win?'再挑战本关':'重试本关';
   if(!win)$('vignette').classList.add('hit');
-  visible('result');$('status').textContent=win?'挑战成功！':'挑战失败，撞上障碍。';$('retryBtn').focus({preventScroll:true});
+  visible('result');$('status').textContent=win?'第 '+s.stage+' 关通过！下一关已解锁。':'挑战失败，撞上书堆。';
+  (win?$('nextBtn'):$('retryBtn')).focus({preventScroll:true});
 }
 function note(message){$('velocityNote').textContent=message;$('velocityNote').classList.add('show');noticeTime=now+1300}
 function action(a){
@@ -37,35 +98,49 @@ function action(a){
   if(a==='mute'){toggleSound();return}
   if(race.mode!=='running')return;
   if(a==='left'||a==='right'){race.move(a==='left'?-1:1)}
-  if(a==='up'||a==='down'){const old=race.level;race.changeSpeed(a==='up'?1:-1);if(old!==race.level){sound.setLevel(race.level);note((a==='up'?'加速':'减速')+' · '+race.speed.km+' KM/H')}}
+  if(a==='jump')race.jump();
   updateHUD();
 }
 function syncSound(){const btn=$('soundBtn');btn.classList.toggle('muted',sound.muted);btn.setAttribute('aria-pressed',String(sound.muted));btn.setAttribute('aria-label',sound.muted?'打开声音':'关闭声音');btn.title=(sound.muted?'打开声音':'关闭声音')+' / M';$('soundLabel').textContent=sound.muted?'声音已关':'声音已开'}
 function toggleSound(){sound.setMuted(!sound.muted);syncSound()}
 syncSound();
 $('soundBtn').addEventListener('click',toggleSound);
-const mapping={KeyM:'mute',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',KeyP:'pause',Escape:'pause',KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down'};
+const mapping={KeyM:'mute',ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',KeyP:'pause',Escape:'pause',KeyA:'left',KeyD:'right',KeyW:'jump'};
 window.addEventListener('keydown',e=>{
+  if(e.code==='ArrowDown'&&race.mode==='running'){e.preventDefault();return}
   const a=mapping[e.code];
-  if(a){e.preventDefault();if(e.repeat&&(a==='pause'||a==='left'||a==='right'||a==='mute'))return;action(a);document.querySelectorAll('[data-action="'+a+'"]').forEach(b=>b.classList.add('pressed'))}
+  if(a){e.preventDefault();if(e.repeat)return;action(a);document.querySelectorAll('[data-action="'+a+'"]').forEach(b=>b.classList.add('pressed'))}
   if(e.code==='Space'){
+    if(e.target instanceof HTMLButtonElement&&!e.target.matches('#startBtn,#nextBtn,#retryBtn,#resumeBtn'))return;
     e.preventDefault();if(e.repeat)return;
-    if(race.mode==='ready'||race.mode==='lost'||race.mode==='won')start();else if(race.mode==='paused')pause();
+    if(race.mode==='won'){if(e.target.id==='retryBtn')start();else advance()}
+    else if(race.mode==='ready'||race.mode==='lost')start();else if(race.mode==='paused')pause();
   }
 });
 window.addEventListener('keyup',e=>{const a=mapping[e.code];if(a)document.querySelectorAll('[data-action="'+a+'"]').forEach(b=>b.classList.remove('pressed'))});
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>action(b.dataset.action)));
-$('startBtn').addEventListener('click',start);$('retryBtn').addEventListener('click',start);$('restartBtn').addEventListener('click',start);$('homeBtn').addEventListener('click',home);$('pauseHomeBtn').addEventListener('click',home);$('resumeBtn').addEventListener('click',pause);$('pauseBtn').addEventListener('click',pause);
+$('startBtn').addEventListener('click',start);$('nextBtn').addEventListener('click',advance);$('retryBtn').addEventListener('click',start);$('restartBtn').addEventListener('click',start);$('homeBtn').addEventListener('click',home);$('pauseHomeBtn').addEventListener('click',home);$('resumeBtn').addEventListener('click',pause);$('pauseBtn').addEventListener('click',pause);
 window.addEventListener('blur',()=>{if(race.mode==='running')pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&race.mode==='running')pause()});
 let touchX=0,touchY=0;
 canvas.addEventListener('pointerdown',e=>{touchX=e.clientX;touchY=e.clientY;canvas.setPointerCapture?.(e.pointerId)});
-canvas.addEventListener('pointerup',e=>{const x=e.clientX-touchX,y=e.clientY-touchY;if(Math.abs(x)>35&&Math.abs(x)>Math.abs(y))action(x<0?'left':'right');else if(Math.abs(y)>35)action(y<0?'up':'down')});
+canvas.addEventListener('pointerup',e=>{const x=e.clientX-touchX,y=e.clientY-touchY;if(Math.abs(x)>35&&Math.abs(x)>Math.abs(y))action(x<0?'left':'right');else if(y<-35)action('jump')});
 canvas.style.touchAction='none';
 function updateHUD(){
-  const remaining=Math.max(0,DURATION-race.elapsed),tenths=Math.max(0,Math.ceil(remaining*10-1e-8));
-  const whole=Math.floor(tenths/10),fraction=tenths%10;
-  $('timer').innerHTML=timeFormat(whole)+'<span>.'+fraction+'</span>'; $('timer').classList.toggle('critical',remaining<=10&&race.mode==='running');
-  $('timerBar').style.width=(remaining/DURATION*100)+'%';$('speed').textContent=race.speed.km;$('distance').textContent=Math.round(race.distance*.1);$('coins').textContent=race.coins;
+  const s=race.settings,timer=$('timer'),remaining=race.isTime?Math.max(0,race.duration-race.elapsed):0;
+  if(race.isTime){
+    const tenths=Math.max(0,Math.ceil(remaining*10-1e-8)),whole=Math.floor(tenths/10),fraction=tenths%10;
+    timer.innerHTML=timeFormat(whole)+'<span>.'+fraction+'</span>';
+    $('timerBar').style.width=(100*(1-race.progress))+'%';
+  }else{
+    timer.innerHTML=race.score.toLocaleString('zh-CN')+'<span>/ '+race.target.toLocaleString('zh-CN')+'</span>';
+    $('timerBar').style.width=(race.progress*100)+'%';
+  }
+  timer.classList.toggle('score-timer',!race.isTime);
+  timer.classList.toggle('critical',race.isTime&&remaining<=10&&race.mode==='running');
+  $('hudMode').textContent=race.isTime?'限时挑战':'积分挑战';$('hudStage').textContent='第 '+s.stage+' 关';
+  $('hudGoal').textContent=race.isTime?'目标 '+targetLabel(s):'已用时 '+timeFormat(race.elapsed);
+  $('zoneText').textContent=race.difficulty.name+' · 知识之路';$('zoneText').style.color=race.difficulty.color;
+  $('speed').textContent=race.speed.km;$('distance').textContent=Math.round(race.distance*.1);$('coins').textContent=race.score.toLocaleString('zh-CN');
   [...$('speedBars').children].forEach((b,i)=>b.classList.toggle('on',i<=race.level));
   [...document.querySelector('.lane-hud').children].forEach((b,i)=>b.classList.toggle('active',i===race.lane));
   $('pauseBtn').disabled=race.mode!=='running'&&race.mode!=='paused';
@@ -132,31 +207,33 @@ function drawRoad(distance){
   for(let z=FAR-(distance%180);z>-60;z-=180){const p=project(z);line(cx-p.half,p.y,cx+p.half,p.y,'#7096c01c',Math.max(.3,p.scale))}
 }
 function shadow(x,y,w,h,col){ctx.save();ctx.shadowBlur=11;ctx.shadowColor=col;ellipse(x,y,w*.57,h*.12,col+'36');ctx.restore()}
+function runnerHeight(){return Math.min(H*.245,W*.39,240)}
 function drawObstacle(z,lane,kind){
   const p=project(z,lane);if(p.p<0||p.y>H+60)return;
-  const laneW=p.half*2/3;
-  const w=Math.max(4,laneW*.73),h=Math.max(5,Math.min(H*.115,W*.17)*p.scale),d=h*.23,x=p.x,y=p.y;
+  const laneW=p.half*2/3,x=p.x,y=p.y;
+  const maxW=Math.max(4,laneW*.82),maxH=Math.max(6,Math.min(H*.19,W*.24,runnerHeight()*.62)*p.scale);
   ctx.save();
-  shadow(x,y,w,h,'#fc346b');
-  polygon([[x-w/2,y-h],[x+w/2,y-h],[x+w/2+d,y-h-d],[x-w/2+d,y-h-d]],'#4a2344','#e66f8a',Math.max(.5,p.scale));
-  polygon([[x+w/2,y-h],[x+w/2+d,y-h-d],[x+w/2+d,y-d],[x+w/2,y]],'#24182f','#b0446b',Math.max(.5,p.scale));
-  const grad=ctx.createLinearGradient(0,y-h,0,y);grad.addColorStop(0,kind==='crate'?'#26324c':'#391d34');grad.addColorStop(1,'#12172a');
-  polygon([[x-w/2,y-h],[x+w/2,y-h],[x+w/2,y],[x-w/2,y]],grad,'#ff657f',Math.max(.7,p.scale*1.8));
-  line(x-w*.49,y-h,x+w*.49,y-h,'#ff7c89',Math.max(.6,p.scale*2.5),10*p.scale);
-  line(x-w*.49,y-1,x+w*.49,y-1,'#ff3d79',Math.max(.5,p.scale*1.5),7*p.scale);
-  if(kind==='barrier'){
-    const top=y-h*.72,bot=y-h*.3;
-    ctx.save();ctx.beginPath();ctx.rect(x-w*.42,top,w*.84,bot-top);ctx.clip();
-    ctx.fillStyle='#b13d57';ctx.fillRect(x-w*.42,top,w*.84,bot-top);
-    for(let i=-2;i<7;i++){let xx=x-w*.5+i*w*.25;polygon([[xx,bot],[xx+w*.14,bot],[xx+w*.34,top],[xx+w*.20,top]],'#ffb260')}
-    ctx.restore();
+  if(books.complete&&books.naturalWidth){
+    const [sx,sy,sw,sh]=bookBounds??[0,0,books.naturalWidth,books.naturalHeight];
+    const scale=Math.min(maxW/sw,maxH/sh),w=sw*scale,h=sh*scale;
+    shadow(x,y,w,h,'#d44991');
+    ctx.translate(x,y);if((kind+lane)%2)ctx.scale(-1,1);
+    ctx.shadowColor='#f64b9566';ctx.shadowBlur=Math.min(11,p.scale*8);
+    ctx.drawImage(books,sx,sy,sw,sh,-w/2,-h,w,h);
   }else{
-    ctx.strokeStyle='#ee638a';ctx.lineWidth=Math.max(.4,p.scale*.9);ctx.strokeRect(x-w*.36,y-h*.79,w*.72,h*.56);
-    line(x-w*.36,y-h*.79,x+w*.36,y-h*.23,'#bd5379',Math.max(.4,p.scale*1.5));
-    line(x-w*.36,y-h*.23,x+w*.36,y-h*.79,'#bd5379',Math.max(.4,p.scale*1.5));
-  }
-  for(const side of [-1,1]){
-    ctx.shadowColor='#ff375b';ctx.shadowBlur=10*p.scale;ellipse(x+side*w*.41,y-h*.13,Math.max(1,p.scale*3),Math.max(1,p.scale*2),'#ffc4ac');ctx.shadowBlur=0;
+    // Readable perspective book stacks if the sprite is still loading.
+    const w=maxW,h=maxH*.75,d=h*.10;
+    shadow(x,y,w,h,'#d44991');
+    const colors=['#793c8b','#d16e52','#1d8d9c','#a04771','#4e50a3'];
+    for(let i=0;i<5;i++){
+      const bw=w*(.99-i*.045),bh=h/5,xx=x+((i+kind)%2?1:-1)*w*.033,bottom=y-i*bh;
+      const left=xx-bw/2,right=xx+bw/2,top=bottom-bh+1;
+      polygon([[left,top],[right,top],[right+d,top-d],[left+d,top-d]],colors[(i+kind)%colors.length],'#e0a8cb',Math.max(.5,p.scale));
+      polygon([[right,top],[right+d,top-d],[right+d,bottom-d],[right,bottom]],'#d4c1a5','#d7a7bd',Math.max(.5,p.scale));
+      polygon([[left,top],[right,top],[right,bottom],[left,bottom]],colors[(i+kind)%colors.length],'#ff98b2',Math.max(.45,p.scale));
+      line(left+bw*.12,top+bh*.39,right-bw*.10,top+bh*.39,'#f5dc9b',Math.max(.4,p.scale*.75));
+      line(left,top,right,top,'#ff79bfa0',Math.max(.5,p.scale),p.scale*3);
+    }
   }
   ctx.restore();
 }
@@ -169,17 +246,19 @@ function drawCoin(z,lane,t){
   ellipse(x,p.y,r*.78,r*.21,'#e6ae4440');
 }
 function drawRunner(t){
-  const p=project(0,race.position),h=Math.min(H*.245,W*.39,240),active=race.mode==='running';
-  const bob=active&&!reduced?Math.abs(Math.sin(t*15*(race.speed.units/170)))*h*.065:0;
+  const p=project(0,race.position),h=runnerHeight(),active=race.mode==='running';
+  const lift=race.jumpHeight*h*.98;
+  const bob=active&&!reduced&&!race.jumping?Math.abs(Math.sin(t*15*(race.speed.units/170)))*h*.065:0;
   const movement=race.lane-race.position,tilt=reduced?0:Math.max(-.10,Math.min(.10,movement*.15))+(active?Math.sin(t*13)*.012:0);
   if(race.flash>0){ctx.save();ctx.globalAlpha=race.flash*2.4;const aura=ctx.createRadialGradient(p.x,p.y-h*.42,0,p.x,p.y-h*.42,h*.65);aura.addColorStop(0,'#ffe48955');aura.addColorStop(1,'#ffd18b00');ellipse(p.x,p.y-h*.42,h*.63,h*.65,aura);ctx.restore()}
   const gl=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,h*.5);gl.addColorStop(0,'#31f0e04b');gl.addColorStop(1,'#30eee000');ellipse(p.x,p.y,h*.47,h*.1,gl);ellipse(p.x,p.y+3,h*.26,h*.065,'#0306169a');
-  ctx.save();ctx.translate(p.x,p.y-bob);ctx.rotate(tilt);
+  if(lift>0){const beam=ctx.createLinearGradient(p.x,p.y-lift,p.x,p.y);beam.addColorStop(0,'#3cfedb70');beam.addColorStop(1,'#3cfedb00');ctx.fillStyle=beam;ctx.fillRect(p.x-h*.09,p.y-lift,h*.18,lift);ellipse(p.x,p.y,h*.22,h*.045,'#5cfff850')}
+  ctx.save();ctx.translate(p.x,p.y-bob-lift);ctx.rotate(tilt);
   if(runner.complete&&runner.naturalWidth){
     // The source sprite is isolated on alpha. A soft bob, sway and alternating lean sell the run cycle.
-    const stretch=active&&!reduced?1+Math.sin(t*15)*.023:1;
+    const stretch=race.jumping?1-.05*race.jumpHeight:active&&!reduced?1+Math.sin(t*15)*.023:1;
     ctx.scale(1/stretch,stretch);
-    if(active&&!reduced&&Math.sin(t*7.5)<0)ctx.scale(-1,1);
+    if(active&&!race.jumping&&!reduced&&Math.sin(t*7.5)<0)ctx.scale(-1,1);
     ctx.shadowColor='#28dbdf4d';ctx.shadowBlur=10;
     const iw=h*runner.naturalWidth/runner.naturalHeight;ctx.drawImage(runner,-iw/2,-h,iw,h);
   }else{
@@ -191,7 +270,7 @@ function drawRunner(t){
 function drawStreaks(t,distance){
   if(reduced||race.mode!=='running')return;
   ctx.save();ctx.globalAlpha=.7;
-  const count=race.level>=3?36:18;
+  const count=18+race.level*6;
   for(let i=0;i<count;i++){
     const phase=((i*0.193+t*(.33+race.level*.08))%1),side=i%2===0?-1:1;
     const p=project(FAR*(1-phase));const x=cx+side*p.half*(1.2+((i*13)%13)/13);const y=p.y;
@@ -222,11 +301,14 @@ let hUpdate=0;
 function frame(ts){
   const dt=Math.min(.075,Math.max(0,(ts-last)/1000));last=ts;now=ts;
   if(race.mode==='ready')idle+=dt;
-  if(race.mode==='running')race.step(dt);
+  if(race.mode==='running'){
+    const oldScore=race.score;race.step(dt);
+    if(race.score>oldScore&&race.mode==='running')note('+'+(race.score-oldScore)+' 知识积分');
+  }
   if(race.mode!==prevMode){if(race.mode==='won'||race.mode==='lost')result();prevMode=race.mode;updateHUD()}
   hUpdate+=dt;if(hUpdate>.06){updateHUD();hUpdate=0}
   if(noticeTime&&ts>noticeTime){$('velocityNote').classList.remove('show');noticeTime=0}
   render(race.mode==='running'?race.elapsed:race.mode==='ready'?idle:race.elapsed);
   requestAnimationFrame(frame);
 }
-updateHUD();requestAnimationFrame(frame);
+menuSync(false);requestAnimationFrame(frame);

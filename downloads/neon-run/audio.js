@@ -1,5 +1,5 @@
 // Playback only: all three recordings are original generated game audio assets.
-// Alter playback speed in real time to match the five game speed settings.
+// The selected rank determines the run speed and matching music tempo.
 export const TEMPO_RATES = Object.freeze([.78,.90,1,1.16,1.33]);
 const ASSETS={music:'./neon-bgm.mp3',won:'./neon-success.mp3',lost:'./neon-failure.mp3'};
 const getMuted=()=>{try{return localStorage.getItem('neon-run-muted')==='1'}catch{return false}};
@@ -7,7 +7,7 @@ const saveMuted=value=>{try{localStorage.setItem('neon-run-muted',value?'1':'0')
 
 export class GameAudio {
   constructor(){
-    this.muted=getMuted();this.mode='ready';this.level=2;
+    this.muted=getMuted();this.mode='ready';this.level=2;this.rate=1;
     this.context=null;this.master=null;this.music=null;this.cue=null;
     this.buffers={};this.loading=null;this.pending=null;this.round=0;
     // Fetch the small assets immediately, but do not start sound before a user gesture.
@@ -40,9 +40,14 @@ export class GameAudio {
   }
   setLevel(level){
     this.level=Math.max(0,Math.min(TEMPO_RATES.length-1,level));
+    this.setRate(TEMPO_RATES[this.level]);
+  }
+  setSpeed(km){this.setRate(Math.max(.72,Math.min(1.44,.64+km*.006)));}
+  setRate(value){
+    this.rate=value;
     if(this.music&&this.context){
       const rate=this.music.source.playbackRate,t=this.context.currentTime;
-      rate.cancelScheduledValues(t);rate.setTargetAtTime(TEMPO_RATES[this.level],t,.065);
+      rate.cancelScheduledValues(t);rate.setTargetAtTime(this.rate,t,.065);
     }
   }
   setMuted(muted){
@@ -63,7 +68,7 @@ export class GameAudio {
     if(!this.context||!this.master||!this.buffers[key])return;
     const ctx=this.context,source=ctx.createBufferSource(),gain=ctx.createGain();
     source.buffer=this.buffers[key];source.loop=loop;
-    source.playbackRate.value=loop?TEMPO_RATES[this.level]:1;
+    source.playbackRate.value=loop?this.rate:1;
     gain.gain.value=level;source.connect(gain);gain.connect(this.master);
     const node={source,gain};this[channel]=node;
     source.onended=()=>{if(this[channel]===node)this[channel]=null;try{source.disconnect();gain.disconnect()}catch{}};
@@ -76,9 +81,9 @@ export class GameAudio {
       this.pending=null;this._play(this.mode,'cue',false,.85);
     }
   }
-  start(level=2){
+  start(level=2,km=null){
     this.round++;this.mode='running';this.pending=null;
-    this._stop('music');this._stop('cue');this.setLevel(level);
+    this._stop('music');this._stop('cue');this.setLevel(level);if(km!==null)this.setSpeed(km);
     this.prepare();this.sync();
   }
   pause(){
