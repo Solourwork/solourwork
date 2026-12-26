@@ -1,12 +1,12 @@
-import {SKINS,SKIN_TIERS,BOX_SKINS,BOX_COST,SHARDS_NEEDED,drawShard,fuseSkin,skinFor,buySkin,makeProfile,ranking,mergeProfiles} from './profiles.js?v=50';
-import {DIFFICULTIES,CHALLENGES} from './engine.js?v=50';
+import {SKINS,SKIN_TIERS,BOX_SKINS,BOX_COST,SHARDS_NEEDED,drawShard,fuseSkin,skinFor,buySkin,makeProfile,ranking,mergeProfiles} from './profiles.js?v=51';
+import {DIFFICULTIES,CHALLENGES} from './engine.js?v=51';
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n||0).toLocaleString('zh-CN');
 const time=t=>{const s=Math.floor(t);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const el=(tag,cls,content)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(content!==undefined)e.textContent=content;return e};
 const avatar=(id,cls='')=>{const img=el('img',cls);img.src='./'+skinFor(id).img;img.alt='';return img};
 export function createPlayerUI({data,save,onChanged,onClose,settings}){
-  let panel='profile',open=false,filter='全部';
+  let panel='profile',open=false,filter='全部',revealing=false;
   const active=()=>data.profiles.find(p=>p.id===data.active)||data.profiles[0];
   function msg(message,error=false){$('centerMessage').textContent=message;$('centerMessage').classList.toggle('error',error)}
   function persist(message=''){
@@ -66,8 +66,25 @@ export function createPlayerUI({data,save,onChanged,onClose,settings}){
   $('drawShardBtn').addEventListener('click',()=>{
     const r=drawShard(active());if(r.ok){persist(r.reason);$('boxNotice').textContent=r.reason;$('shardMeter').classList.remove('pulse');requestAnimationFrame(()=>$('shardMeter').classList.add('pulse'))}else msg(r.reason,true);
   });
+  function showReveal(skin){
+    revealing=true;const reveal=$('skinReveal');
+    reveal.style.setProperty('--reveal-color',skin.color);$('revealHero').src='./'+skin.img;$('revealHero').alt=skin.name;
+    $('revealName').textContent=skin.name;$('revealDesc').textContent=skin.desc+' · 已永久解锁并装备';
+    const stars=$('revealStars');stars.replaceChildren();
+    for(let i=0;i<20;i++){
+      const star=el('i');star.style.setProperty('--angle',(i*137.508%360)+'deg');
+      star.style.setProperty('--radius',(28+(i*17%34))+'vmin');star.style.setProperty('--delay',((i%6)*.038)+'s');star.style.setProperty('--spark-size',(4+i%4*2)+'px');stars.append(star);
+    }
+    $('center').inert=true;reveal.classList.remove('hidden');
+    $('revealConfirm').focus({preventScroll:true});
+  }
+  function dismissReveal(){
+    if(!revealing)return;revealing=false;$('skinReveal').classList.add('hidden');$('center').inert=false;
+    const button=$('fuseSkinBtn');(button.disabled?$('centerClose'):button).focus({preventScroll:true});
+  }
+  $('revealConfirm').addEventListener('click',dismissReveal);
   $('fuseSkinBtn').addEventListener('click',()=>{
-    const r=fuseSkin(active());if(r.ok){persist(r.reason);$('boxNotice').textContent=r.reason;$('boxGrid').querySelector('.equipped')?.classList.add('unlocked-now')}else msg(r.reason,true);
+    const r=fuseSkin(active());if(r.ok){persist(r.reason);$('boxNotice').textContent=r.reason;$('boxGrid').querySelector('.equipped')?.classList.add('unlocked-now');showReveal(r.skin)}else msg(r.reason,true);
   });
   function renderRank(p){
     const d=$('rankDifficulty').value,mode=$('rankMode').value;
@@ -85,7 +102,7 @@ export function createPlayerUI({data,save,onChanged,onClose,settings}){
     if(panel==='profile')renderProfile(p);else if(panel==='shop')renderShop(p);else if(panel==='box')renderBox(p);else renderRank(p);
   }
   function show(p){open=true;$('rankDifficulty').value=settings().difficulty;$('rankMode').value=settings().challenge;selectPage(p);$('centerClose').focus({preventScroll:true})}
-  function close(){if(!open)return;open=false;onClose()}
+  function close(){if(revealing){dismissReveal();return}if(!open)return;open=false;onClose()}
   function nameFromInput(){const name=$('playerName').value.trim().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,24);if(!name){msg('请输入玩家名。',true);$('playerName').focus();return null}return name}
   $('profileForm').addEventListener('submit',e=>{e.preventDefault();const name=nameFromInput();if(!name)return;if(data.profiles.length>=100){msg('本机最多保存 100 个档案。',true);return}if(data.profiles.some(p=>p.name.toLowerCase()===name.toLowerCase())){msg('这个玩家名已存在，请直接选择对应档案。',true);return}const p=makeProfile(name);data.profiles.push(p);data.active=p.id;$('playerName').value='';persist('已创建 '+name+' 的独立档案。')});
   $('renamePlayer').addEventListener('click',()=>{const name=nameFromInput();if(!name)return;const p=active();if(data.profiles.some(x=>x.id!==p.id&&x.name.toLowerCase()===name.toLowerCase())){msg('这个玩家名已经存在。',true);return}p.name=name;p.updated=Date.now();$('playerName').value='';persist('玩家名已更新。')});

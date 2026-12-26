@@ -147,3 +147,34 @@
 .game.bonus-active .velocity-note{top:calc(clamp(106px,17vh,170px) + 84px);letter-spacing:.7px;font-size:13px;max-width:90vw;text-align:center;white-space:nowrap;color:#ffd58e;text-shadow:0 0 10px #c86cfa}
 @media(max-width:700px){.game.bonus-active .velocity-note{top:176px;font-size:11px}}
 @media(min-width:701px) and (min-height:811px){.challenge-menu .hero{height:54%}.knowledge-guide{gap:5px}.knowledge-rule{padding:6px 8px}}
+
+/* V5.1: GPU-friendly static backdrop; the canvas draws only moving foreground. */
+.city-backdrop{position:absolute;inset:0;background-color:#10162c;background-position:center;background-size:cover;background-repeat:no-repeat;pointer-events:none;z-index:0}
+#scene{z-index:0}
+.game.bonus-active .city-backdrop{visibility:hidden}
+.game:not(.bonus-active) .city-backdrop{visibility:visible}
+.item-flash.ruler{opacity:.55;background:linear-gradient(115deg,transparent 25%,#6affdd35 50%,transparent 75%)}
+.item-flash.bomb{opacity:.65;background:radial-gradient(ellipse at 50% 60%,#f9d6ff66 0,#d385ff4a 40%,#764efa55 78%,transparent 100%)}
+.skin-reveal{position:absolute;z-index:12;inset:0;display:grid;place-items:center;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#3e245b 0,#15142d 38%,#050716 80%);text-align:center;padding:16px}
+.skin-reveal:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--reveal-color,#aa8cff) 32%,transparent),transparent 52%);opacity:.85;animation:revealAura 2s ease-out both}
+.reveal-content{z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;width:min(680px,94vw);max-height:100%;gap:10px}
+.reveal-kicker{font-size:clamp(12px,1.8vw,18px);font-weight:900;color:#ffe4af;letter-spacing:3px;text-shadow:0 0 20px #ffd583;animation:revealLabel .65s .35s both}
+.reveal-stage{width:min(92vw,52vh,470px);height:min(52vh,470px);position:relative;display:grid;place-items:center;isolation:isolate}
+.reveal-stage img{width:100%;height:100%;object-fit:contain;position:relative;z-index:2;filter:drop-shadow(0 0 18px color-mix(in srgb,var(--reveal-color,#e0b6ff) 60%,transparent));animation:heroLeap 1.35s cubic-bezier(.17,.8,.24,1) both}
+.reveal-pedestal{position:absolute;bottom:3%;width:74%;height:11%;border:2px solid var(--reveal-color,#d7aaff);border-radius:50%;box-shadow:0 0 28px var(--reveal-color,#d7aaff),inset 0 0 22px var(--reveal-color,#d7aaff);background:radial-gradient(ellipse,#cdaeff55,transparent 70%);animation:pedestalIn .8s .2s both}
+.reveal-ring{position:absolute;width:min(78vw,62vh);aspect-ratio:1;border:2px solid color-mix(in srgb,var(--reveal-color,#cdb5ff) 65%,transparent);border-radius:50%;transform:rotate(-19deg) scaleY(.65);pointer-events:none;box-shadow:0 0 27px color-mix(in srgb,var(--reveal-color) 47%,transparent);animation:revealRing 1.25s ease-out both;opacity:.6;z-index:0}
+.reveal-ring-outer{width:min(94vw,82vh);border-style:dashed;animation-delay:.1s}
+.reveal-ring-inner{transform:rotate(23deg) scaleY(.8);animation-delay:.2s}
+.reveal-stars{position:absolute;inset:0;pointer-events:none;z-index:1}
+.reveal-stars i{display:block;position:absolute;top:49%;left:50%;width:var(--spark-size);height:var(--spark-size);background:#fff2be;box-shadow:0 0 12px var(--reveal-color,#d7c1ff);transform:rotate(var(--angle)) translateX(0) rotate(45deg);opacity:0;animation:starBurst 1.4s var(--delay) cubic-bezier(.15,.75,.3,1) both}
+.reveal-content h2{font-size:clamp(31px,5vw,55px);font-weight:950;letter-spacing:2px;color:#fff2c7;text-shadow:0 0 15px var(--reveal-color,#ead5ff);margin:0;animation:revealLabel .75s .52s both}
+.reveal-content p{font-size:clamp(12px,1.4vw,16px);color:#e2d7ff;margin:0 0 7px;animation:revealLabel .7s .68s both}
+.reveal-confirm{max-width:320px;min-height:47px;background:linear-gradient(100deg,#ffe0ab,var(--reveal-color,#e8b2ff));color:#201533;animation:revealLabel .6s .82s both}
+@keyframes heroLeap{0%{opacity:0;transform:translateY(48vh) scale(.35) rotate(-13deg)}30%{opacity:1;transform:translateY(-15%) scale(1.12) rotate(3deg)}58%{transform:translateY(5%) scale(.94) rotate(-2deg)}80%{transform:translateY(-3%) scale(1.025)}100%{opacity:1;transform:translateY(0) scale(1) rotate(0)}}
+@keyframes pedestalIn{0%{opacity:0;transform:scale(.25)}80%{opacity:1;transform:scale(1.1)}100%{opacity:1;transform:scale(1)}}
+@keyframes revealLabel{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes revealAura{0%{opacity:0;transform:scale(.7)}38%{opacity:1;transform:scale(1.25)}100%{opacity:.85;transform:scale(1)}}
+@keyframes revealRing{0%{opacity:0;scale:.15}48%{opacity:.88;scale:1.14}100%{opacity:.5;scale:1}}
+@keyframes starBurst{0%{opacity:0;transform:rotate(var(--angle)) translateX(0) rotate(45deg) scale(.2)}20%{opacity:1}85%{opacity:.85}100%{opacity:.28;transform:rotate(var(--angle)) translateX(var(--radius)) rotate(135deg) scale(.8)}}
+@media(max-height:570px){.reveal-stage{width:min(72vw,45vh);height:45vh}.reveal-content{gap:5px}.reveal-content h2{font-size:29px}.reveal-confirm{min-height:38px}}
+@media(prefers-reduced-motion:reduce){.skin-reveal *,.skin-reveal:before{animation:none!important}.reveal-stars{display:none}.reveal-content>*{opacity:1;transform:none}}

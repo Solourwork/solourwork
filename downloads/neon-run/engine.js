@@ -13,7 +13,18 @@ export const PICKUP_CYCLE=48;
 export const pickupForRow=n=>{const slot=((n-1)%PICKUP_CYCLE)+1;return [6,20,34].includes(slot)?'ruler':slot===44?'bomb':'chip'};
 export const ITEMS=Object.freeze({ruler:{name:'教尺',cap:2,key:'Q'},bomb:{name:'能量炸弹',cap:1,key:'E'}});
 export const BONUS_SECONDS=10,BONUS_CHIP=40,BONUS_WAVES=10;
-export const SCORE_BOOK=10,SCORE_CHIP=20,FAR=1100,JUMP_DURATION=.95,JUMP_CLEARANCE=.68;
+export const SCORE_BOOK=10,SCORE_CHIP=20,FAR=1100,JUMP_DURATION=.95;
+// Collision widths are fractions of a lane; use a forgiving central body hitbox, not the sprite's decorative edges.
+export const HITBOXES=Object.freeze([
+  {halfWidth:.39,clearance:.42},{halfWidth:.43,clearance:.53},
+  {halfWidth:.34,clearance:.34},{halfWidth:.36,clearance:.36}
+]);
+export const BOMB_HITBOX=.38, LANE_RESPONSE=19;
+export const positionAt=(start,lane,dt)=>lane+(start-lane)*Math.exp(-LANE_RESPONSE*Math.max(0,dt));
+export const hitsObstacle=(position,lane,jumpHeight,kind=0)=>{
+  const hitbox=HITBOXES[kind]||HITBOXES[0];
+  return Math.abs(position-lane)<hitbox.halfWidth&&jumpHeight<hitbox.clearance;
+};
 export const DEFAULT_SETTINGS=Object.freeze({difficulty:'silver',challenge:'time',stage:1});
 export const stageTarget=(challenge,stage)=>{
   const n=Math.max(1,Math.floor(Number(stage))||1);
@@ -32,7 +43,7 @@ export class Race {
     this.settings=normalizeSettings(settings);this.mode='ready';this.elapsed=0;this.distance=0;this.coins=0;
     this.score=0;this.passedBooks=0;this.jumpStarted=-Infinity;this.lane=1;this.position=1;this.rows=[];this.lastRow=0;this.rowCount=0;
     this.inventory={ruler:0,bomb:0};this.lastPickup=null;this.pickupCounter=0;this.effect=null;
-    this.flash=0;this.reason='';this.portal=null;this.bonus=null;this.bonusEvent=0;this.fill();
+    this.flash=0;this.reason='';this.jumpCounter=0;this.portal=null;this.bonus=null;this.bonusEvent=0;this.fill();
   }
   get difficulty(){return DIFFICULTIES[this.settings.difficulty]}
   get speed(){return this.difficulty.speed}
@@ -51,7 +62,7 @@ export class Race {
   pause(){if(this.mode==='running')this.mode='paused'}
   resume(){if(this.mode==='paused')this.mode='running'}
   move(delta){if(this.mode==='running')this.lane=Math.max(0,Math.min(2,this.lane+delta))}
-  jump(){if(this.mode!=='running'||this.inBonus||this.jumping)return false;this.jumpStarted=this.elapsed;return true}
+  jump(){if(this.mode!=='running'||this.inBonus||this.jumping)return false;this.jumpStarted=this.elapsed;this.jumpCounter++;return true}
   fill(){
     while(this.lastRow < this.distance+FAR+350){
       const d=this.difficulty;
@@ -68,7 +79,7 @@ export class Race {
       // The first score goal can finish rapidly, so place its portal particularly early.
       const portalRow=this.settings.challenge==='score'?(this.settings.stage===1?2:4):6;
       if(this.rowCount===portalRow&&this.portal===null){
-        this.portal={at:previous+space*.52,lane:this.rows.at(-1)?.safe??safe,checked:false};
+        this.portal={at:previous+space*.43,lane:this.rows.at(-1)?.safe??safe,checked:false};
       }
       const kinds=Object.fromEntries(blocked.map(l=>[l,Math.floor(this.random()*OBSTACLES.length)]));
       this.rows.push({at:this.lastRow,safe,blocked,kinds,collectible,checked:false,collected:false});
@@ -106,19 +117,21 @@ export class Race {
   stepBonus(dt){
     const b=this.bonus;
     dt=Math.min(dt,BONUS_SECONDS-b.elapsed);
-    const before=b.distance;
+    const before=b.distance,previousTime=b.elapsed,previousPosition=this.position;
     b.elapsed+=dt;b.distance+=b.units*dt;
-    this.position+=(this.lane-this.position)*Math.min(1,dt*14);
+    this.position=positionAt(previousPosition,this.lane,dt);
     if(Math.abs(this.position-this.lane)<.002)this.position=this.lane;
     this.flash=Math.max(0,this.flash-dt);
     for(const row of b.rows){
       if(row.checked||row.at>b.distance||row.at<before)continue;
       row.checked=true;
-      if(Math.abs(this.position-row.bomb)<.51){
+      const crossing=Math.max(0,(row.at-before)/b.units),crossPosition=positionAt(previousPosition,this.lane,crossing);
+      if(Math.abs(crossPosition-row.bomb)<BOMB_HITBOX){
+        b.elapsed=previousTime+crossing;b.distance=row.at;this.position=crossPosition;
         b.points=0;this.mode='lost';this.reason='撞上黑洞炸弹';this.bonusEvent++;return;
       }
-      const lane=Math.round(this.position);
-      if(lane!==row.bomb&&Math.abs(this.position-lane)<.49){
+      const lane=Math.round(crossPosition);
+      if(lane!==row.bomb&&Math.abs(crossPosition-lane)<.49){
         b.points+=BONUS_CHIP;b.collected++;this.flash=.35;
       }
     }
@@ -132,27 +145,29 @@ export class Race {
     if(this.mode!=='running'||!Number.isFinite(dt)||dt<=0)return;
     if(this.inBonus){this.stepBonus(dt);return}
     if(this.isTime)dt=Math.min(dt,Math.max(0,this.duration-this.elapsed));
-    const before=this.distance,previousTime=this.elapsed;
+    const before=this.distance,previousTime=this.elapsed,previousPosition=this.position;
     const portal=this.portal;
     if(portal&&!portal.checked&&portal.at>=before&&portal.at<=before+this.speed.units*dt)dt=(portal.at-before)/this.speed.units;
     this.elapsed+=dt;this.distance+=this.speed.units*dt;
-    this.position+=(this.lane-this.position)*Math.min(1,dt*14);
+    this.position=positionAt(previousPosition,this.lane,dt);
     if(Math.abs(this.position-this.lane)<.002)this.position=this.lane;
     this.flash=Math.max(0,this.flash-dt);
-    if(this.effect&&this.elapsed-this.effect.start>.65)this.effect=null;
+    if(this.effect&&this.elapsed-this.effect.start>.95)this.effect=null;
     for(const row of this.rows){
       if(row.checked||this.distance<row.at)continue;
       if(before<=row.at&&this.distance>=row.at){
         row.checked=true;
-        const collisionTime=previousTime+(row.at-before)/this.speed.units;
-        const cleared=this.jumpHeightAt(collisionTime)>=JUMP_CLEARANCE;
-        const hit=!cleared&&row.blocked.find(l=>Math.abs(this.position-l)<.51);
-        if(hit!==false&&hit!==undefined){
+        const crossing=Math.max(0,(row.at-before)/this.speed.units);
+        const collisionTime=previousTime+crossing,crossPosition=positionAt(previousPosition,this.lane,crossing);
+        const height=this.jumpHeightAt(collisionTime);
+        const hit=row.blocked.find(l=>hitsObstacle(crossPosition,l,height,row.kinds?.[l]??0));
+        if(hit!==undefined){
+          this.elapsed=collisionTime;this.distance=row.at;this.position=crossPosition;
           this.mode='lost';this.reason='撞上'+(OBSTACLES[row.kinds?.[hit]??0]?.name??'障碍');return;
         }
         this.passedBooks+=row.blocked.length;
         this.score+=row.blocked.length*SCORE_BOOK;
-        if(Math.abs(this.position-row.safe)<.49){
+        if(Math.abs(crossPosition-row.safe)<.49){
           row.collected=true;const item=row.collectible||'chip';
           if(item==='chip'){this.coins++;this.score+=SCORE_CHIP;this.flash=.35;}
           else if(this.inventory[item]<ITEMS[item].cap){this.inventory[item]++;this.lastPickup={item,full:false};this.pickupCounter++;this.flash=.35;}
@@ -165,7 +180,7 @@ export class Race {
       portal.checked=true;
       if(Math.abs(this.position-portal.lane)<.49&&this.jumpHeight<.40){this.enterBonus();return}
     }
-    this.rows=this.rows.filter(r=>r.at-this.distance>-140);this.fill();
+    while(this.rows.length&&this.rows[0].at-this.distance<=-140)this.rows.shift();this.fill();
     if(this.isTime&&this.elapsed>=this.duration-1e-8){this.elapsed=this.duration;this.mode='won'}
   }
 }

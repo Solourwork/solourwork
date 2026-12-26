@@ -1,4 +1,4 @@
-import {DIFFICULTIES,CHALLENGES,DEFAULT_SETTINGS,normalizeSettings,progressKey} from './engine.js?v=50';
+import {DIFFICULTIES,CHALLENGES,DEFAULT_SETTINGS,normalizeSettings,progressKey} from './engine.js?v=51';
 
 export const SKIN_TIERS=Object.freeze(['普通','精良','稀有','史诗','传说','神话']);
 export const BOX_COST=10000,SHARDS_NEEDED=5;

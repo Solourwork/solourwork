@@ -6,10 +6,11 @@
 <meta name="theme-color" content="#080b19"/>
 <meta name="description" content="霓虹疾跑：在赛博朋克知识之路上奔跑，四档难度，两种闯关模式，玩家档案、分级皮肤、星核盲盒、道具及黑洞疯狂积分挑战。"/>
 <title>霓虹疾跑 · NEON RUN</title>
-<link rel="stylesheet" href="./style.css?v=50">
+<link rel="stylesheet" href="./style.css?v=51">
 </head>
 <body>
 <main class="game" id="game" tabindex="-1">
+  <div class="city-backdrop" id="cityBackdrop" aria-hidden="true"></div>
   <canvas id="scene" aria-label="赛博朋克三赛道跑酷场景"></canvas>
   <div class="screen-edge"></div>
   <header class="hud">
@@ -185,9 +186,19 @@
       <div id="centerMessage" class="center-message" role="status"></div>
     </div>
   </section>
+  <section class="skin-reveal hidden" id="skinReveal" role="dialog" aria-modal="true" aria-labelledby="revealName">
+    <div class="reveal-stars" id="revealStars" aria-hidden="true"></div>
+    <div class="reveal-ring reveal-ring-outer" aria-hidden="true"></div><div class="reveal-ring reveal-ring-inner" aria-hidden="true"></div>
+    <div class="reveal-content">
+      <div class="reveal-kicker">✦ 神话皮肤 · 星核觉醒 ✦</div>
+      <div class="reveal-stage"><div class="reveal-pedestal" aria-hidden="true"></div><img id="revealHero" alt="新获得的神话皮肤"></div>
+      <h2 id="revealName"></h2><p id="revealDesc"></p>
+      <button class="primary reveal-confirm" id="revealConfirm" type="button">确认 · 开始新的旅程</button>
+    </div>
+  </section>
   <div class="countdown hidden" id="countdown"></div>
   <div class="sr-only" id="status" role="status"></div>
 </main>
-<script type="module" src="./game.js?v=50"></script>
+<script type="module" src="./game.js?v=51"></script>
 </body>
 </html>
