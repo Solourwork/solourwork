@@ -2,7 +2,7 @@ import {Race,FAR,BONUS_SECONDS,BONUS_CHIP,JUMP_DURATION,DIFFICULTIES,CHALLENGES,
 import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=52';
 import {createPlayerUI} from './player-ui.js?v=52';
 import {GameAudio,themeFor} from './audio.js?v=52';
-import {createCloud} from './cloud.js?v=53';
+import {createCloud} from './cloud.js?v=54';
 const sound=new GameAudio();
 const $=id=>document.getElementById(id);
 let storage;

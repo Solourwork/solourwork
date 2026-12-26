@@ -23,16 +23,43 @@ export async function onRequest({request,params}) {
     if(body.length>100000) return bad('档案过大。',413);
     if(body) headers.set('Content-Type','application/json');
   }
-  let upstream;
-  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),18000);
-  try{
-    upstream=await fetch(UPSTREAM+'/'+endpoint,{method:request.method,headers,body,redirect:'manual',cache:'no-store',signal:controller.signal});
-    if(!/application\/json/i.test(upstream.headers.get('Content-Type')||'')) return bad('云存档服务暂时无法响应，请稍后再试，本机档案不会丢失。',502);
-    const data=await upstream.json();
-    return json(data,upstream.status);
-  }catch{
-    return bad('无法连接云存档服务，请稍后重试。本机档案已保留。',503);
-  }finally{clearTimeout(timeout)}
+  // Retries are restricted to transient failures and operations with a safe repeat:
+  // GET is read-only; auth registration has a unique player ID and never overwrites.
+  // Saves, gifts and logout are never automatically replayed.
+  const ref='NR-'+crypto.randomUUID().slice(0,8).toUpperCase();
+  const attempts=request.method==='GET'||endpoint==='auth'?2:1;
+  const transient=new Set([500,502,503,504,520,521,522,523,524]);
+  let failure={kind:'network',status:0};
+  for(let attempt=0;attempt<attempts;attempt++){
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),attempts===2?10000:18000);
+    try{
+      const upstream=await fetch(UPSTREAM+'/'+endpoint,{method:request.method,headers,body,redirect:'manual',cache:'no-store',signal:controller.signal});
+      const status=upstream.status, contentType=upstream.headers.get('Content-Type')||'';
+      if(/application\/json/i.test(contentType)){
+        const data=await upstream.json();
+        if(!transient.has(status)||attempt===attempts-1){
+          if(transient.has(status)) return json({...data,error:(data.error||'云端服务暂时不可用')+'（'+ref+'）',reference:ref},status);
+          return json(data,status);
+        }
+        failure={kind:'upstream',status};
+      }else{
+        failure={kind:'non_json',status};
+        // Explicit denials, redirects and successful non-JSON pages are not retried.
+        if(!transient.has(status))break;
+      }
+    }catch(e){
+      failure={kind:e?.name==='AbortError'?'timeout':'network',status:0};
+    }finally{clearTimeout(timeout)}
+    if(attempt+1<attempts) await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  // Never log bodies, credentials, profiles, headers, or player names.
+  console.warn(JSON.stringify({event:'neon_cloud_failure',ref,endpoint,kind:failure.kind,status:failure.status}));
+  const status=failure.status;
+  const detail=status?'云端网关返回 HTTP '+status:failure.kind==='timeout'?'连接云端超时':'云端网络连接中断';
+  const hint=endpoint==='auth'?'请稍后再试；如提示已注册，请直接登录。':'请稍后重试。';
+  return json({ok:false,error:detail+'，'+hint+'本机档案已保留。（'+ref+'）',reference:ref,upstreamStatus:status},502);
+
 }
 
 export default {

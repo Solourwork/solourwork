@@ -13,7 +13,7 @@ export function createCloud({data,storage,persist,onStatus,onChanged,canApply=()
   const current=()=>entry()?status:'未登录 · 本机档案';
   function setStatus(){if(!entry())report('未登录 · 本机档案');else if(entry().expired)report('登录已过期 · 请重新登录');else if(entry().conflict)report('云端冲突 · 已保留本机档案');else if(entry().pending)report('待同步 · 数据已保存本机');else report('云端已连接')}
   async function request(path,{method='GET',body,token}={}){
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);
     try{
       const res=await fetch(CLOUD_ORIGIN+path,{method,mode:'same-origin',credentials:'omit',cache:'no-store',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal});
       if(!/application\/json/i.test(res.headers.get('Content-Type')||''))throw Error('云端接口暂未就绪，请刷新游戏后再试。本机档案已保留。');
