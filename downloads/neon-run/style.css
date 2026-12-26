@@ -187,3 +187,6 @@
 .gift-feature{display:grid;gap:10px;margin:18px 0 12px;padding:18px;border:1px solid #b885ff66;border-radius:16px;background:linear-gradient(125deg,#38285866,#131b37)}
 .gift-feature h3,.gift-feature p{margin:0}.gift-feature p{line-height:1.5;color:#c5c9da;font-size:14px}.gift-form{display:flex;gap:10px;flex-wrap:wrap}.gift-form input{flex:1;min-width:150px;border:1px solid #80749c;background:#111728;border-radius:9px;padding:10px 12px;color:white;font:inherit}.gift-form button{white-space:nowrap}
 #giftGrid{margin-bottom:20px}#giftGrid .skin-art img{filter:drop-shadow(0 4px 12px #0005)}
+/* Keep tall high-resolution transparent sprites completely inside preview cards. */
+.skin-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:9px 12px;box-sizing:border-box;z-index:0}
+.skin-art .skin-status,.skin-art .skin-tier{z-index:1}
