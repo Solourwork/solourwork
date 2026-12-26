@@ -1,5 +1,5 @@
 import {sanitizeProfile} from './profiles.js?v=52';
-export const CLOUD_ORIGIN='https://neon-run-cloud-sync.beigemoss20.chatgpt.site';
+export const CLOUD_ORIGIN=(globalThis.location?.origin || 'https://www.solourwork.com')+'/downloads/neon-run/api';
 const KEY='neon-run-cloud-v1';
 const fingerprint=p=>JSON.stringify(p);
 export function createCloud({data,storage,persist,onStatus,onChanged,canApply=()=>true}){
@@ -13,8 +13,15 @@ export function createCloud({data,storage,persist,onStatus,onChanged,canApply=()
   const current=()=>entry()?status:'未登录 · 本机档案';
   function setStatus(){if(!entry())report('未登录 · 本机档案');else if(entry().expired)report('登录已过期 · 请重新登录');else if(entry().conflict)report('云端冲突 · 已保留本机档案');else if(entry().pending)report('待同步 · 数据已保存本机');else report('云端已连接')}
   async function request(path,{method='GET',body,token}={}){
-    const res=await fetch(CLOUD_ORIGIN+path,{method,mode:'cors',credentials:'omit',cache:'no-store',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(12000)});
-    const payload=await res.json();if(!res.ok||!payload.ok){let e=new Error(payload.error||'云端连接失败');e.status=res.status;e.payload=payload;throw e}return payload;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),25000);
+    try{
+      const res=await fetch(CLOUD_ORIGIN+path,{method,mode:'same-origin',credentials:'omit',cache:'no-store',headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal});
+      if(!/application\/json/i.test(res.headers.get('Content-Type')||''))throw Error('云端接口暂未就绪，请刷新游戏后再试。本机档案已保留。');
+      const payload=await res.json();if(!res.ok||!payload.ok){let e=new Error(payload.error||'云端连接失败');e.status=res.status;e.payload=payload;throw e}return payload;
+    }catch(e){
+      if(e?.name==='AbortError'||e instanceof TypeError)throw Error('云端连接超时或网络中断，请稍后重试；若注册已成功，请直接登录。本机档案不会丢失。');
+      throw e;
+    }finally{clearTimeout(timeout)}
   }
   const locate=id=>data.profiles.find(p=>p.id===id);
   function stash(p,label='本地备份'){

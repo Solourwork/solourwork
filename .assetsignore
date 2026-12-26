@@ -1,0 +1,10 @@
+.git/
+.github/
+.node_modules/
+node_modules/
+.wrangler/
+.assetsignore
+wrangler.jsonc
+worker-neon.mjs
+functions/
+_routes.json
