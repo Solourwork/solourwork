@@ -1,5 +1,5 @@
-import {SKINS,skinFor,buySkin,makeProfile,ranking,mergeProfiles} from './profiles.js?v=4';
-import {DIFFICULTIES,CHALLENGES} from './engine.js?v=4';
+import {SKINS,skinFor,buySkin,makeProfile,ranking,mergeProfiles} from './profiles.js?v=45';
+import {DIFFICULTIES,CHALLENGES} from './engine.js?v=45';
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n||0).toLocaleString('zh-CN');
 const time=t=>{const s=Math.floor(t);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};

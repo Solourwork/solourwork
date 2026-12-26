@@ -1,6 +1,6 @@
-import {Race,FAR,DIFFICULTIES,CHALLENGES,OBSTACLES,ITEMS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=4';
-import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=4';
-import {createPlayerUI} from './player-ui.js?v=4';
+import {Race,FAR,DIFFICULTIES,CHALLENGES,OBSTACLES,ITEMS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=45';
+import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=45';
+import {createPlayerUI} from './player-ui.js?v=45';
 import {GameAudio} from './audio.js?v=3';
 const sound=new GameAudio();
 const $=id=>document.getElementById(id);

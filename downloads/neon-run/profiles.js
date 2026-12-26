@@ -1,11 +1,17 @@
-import {DIFFICULTIES,CHALLENGES,DEFAULT_SETTINGS,normalizeSettings,progressKey} from './engine.js?v=4';
+import {DIFFICULTIES,CHALLENGES,DEFAULT_SETTINGS,normalizeSettings,progressKey} from './engine.js?v=45';
 
 export const SKINS=Object.freeze([
   {id:'classic',name:'专属跑者',desc:'你的经典卡通形象',price:0,img:'runner.webp',color:'#63ffe8'},
   {id:'mint',name:'青空飞行员',desc:'薄荷机能风',price:250,img:'skin-mint.webp',color:'#6affd7'},
+  {id:'courier',name:'星轨快递员',desc:'星际珊瑚粉机能装',price:350,img:'skin-courier.webp',color:'#ff9bb6'},
   {id:'cobalt',name:'银翼疾客',desc:'冰蓝速度装',price:600,img:'skin-cobalt.webp',color:'#80bfff'},
+  {id:'ember',name:'赤焰机师',desc:'赤红霓虹机械风',price:850,img:'skin-ember.webp',color:'#ff745e'},
+  {id:'wind',name:'风铃法师',desc:'翠玉未来学院风',price:1000,img:'skin-wind.webp',color:'#74f5b8'},
   {id:'fox',name:'紫晶灵狐',desc:'霓虹幻想系',price:1200,img:'skin-fox.webp',color:'#e19aff'},
-  {id:'knight',name:'曜金学士',desc:'未来典藏款',price:2200,img:'skin-knight.webp',color:'#ffd47c'}
+  {id:'arctic',name:'极地守望者',desc:'冰霜探索者装束',price:1500,img:'skin-arctic.webp',color:'#d0edfc'},
+  {id:'moon',name:'月影疾客',desc:'暗紫月光机能装',price:1800,img:'skin-moon.webp',color:'#c1a4ff'},
+  {id:'knight',name:'曜金学士',desc:'未来典藏款',price:2200,img:'skin-knight.webp',color:'#ffd47c'},
+  {id:'librarian',name:'星辰馆长',desc:'星光典藏学者服',price:3000,img:'skin-librarian.webp',color:'#ffc3ef'}
 ]);
 export const WORLDS=Object.freeze([
   {name:'霓虹中央大道',img:'city.webp',color:'#f16cdb',id:'neon'},

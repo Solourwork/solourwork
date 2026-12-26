@@ -8,6 +8,9 @@ export const DIFFICULTIES=Object.freeze({
 });
 export const CHALLENGES=Object.freeze({time:'限时挑战赛',score:'积分挑战赛'});
 export const OBSTACLES=Object.freeze([{id:'books',name:'书堆'},{id:'shelf',name:'书架'},{id:'eraser',name:'橡皮'},{id:'case',name:'文具盒'}]);
+export const PICKUP_CYCLE=24;
+// Exactly three rulers and one bomb per complete 24-row block.
+export const pickupForRow=n=>{const slot=((n-1)%PICKUP_CYCLE)+1;return [3,10,17].includes(slot)?'ruler':slot===22?'bomb':'chip'};
 export const ITEMS=Object.freeze({ruler:{name:'教尺',cap:2,key:'Q'},bomb:{name:'能量炸弹',cap:1,key:'E'}});
 export const SCORE_BOOK=10,SCORE_CHIP=20,FAR=1100,JUMP_DURATION=.95,JUMP_CLEARANCE=.68;
 export const DEFAULT_SETTINGS=Object.freeze({difficulty:'silver',challenge:'time',stage:1});
@@ -55,8 +58,8 @@ export class Race {
       const remaining=[0,1,2].filter(n=>n!==safe);
       const double=this.lastRow>800&&this.random()<Math.min(.84,d.doubleChance+Math.min(.14,this.elapsed*.001));
       const blocked=double?remaining:[remaining[Math.floor(this.random()*remaining.length)]];
-      // Intentionally introduce both tools early, then distribute regularly.
-      const n=this.rowCount,collectible=n%10===2?'ruler':n%10===5?'bomb':n%10===8?'ruler':'chip';
+      // Power-ups are intentionally rare; a bomb appears only after three rulers.
+      const collectible=pickupForRow(this.rowCount);
       const kinds=Object.fromEntries(blocked.map(l=>[l,Math.floor(this.random()*OBSTACLES.length)]));
       this.rows.push({at:this.lastRow,safe,blocked,kinds,collectible,checked:false,collected:false});
     }
