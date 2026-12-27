@@ -270,7 +270,64 @@ function drawRoad(distance){
   for(let z=FAR-(distance%180);z>-60;z-=180){const p=project(z);line(cx-p.half,p.y,cx+p.half,p.y,'#7096c01c',Math.max(.3,p.scale))}
 }
 function shadow(x,y,w,h,col){ellipse(x,y,w*.57,Math.max(1,h*.09),col+'36')}
-function runnerHeight(){return Math.min(H*.205,W*.31,192)}
+// Keep the runner at display resolution even when the road automatically scales down.
+const actor=document.createElement('canvas'), actorCtx=actor.getContext('2d');
+actor.id='runnerLayer';
+actor.setAttribute('aria-hidden','true');
+actor.style.cssText='position:absolute;left:0;top:0;z-index:1;pointer-events:none;will-change:transform';
+actor.hidden=true;
+canvas.nextElementSibling.after(actor);
+let texture=null;
+function runnerHeight(){
+  // Average each skin's displayed height, including the narrower V5.5 width limit.
+  const ratio=runner.naturalWidth?runner.naturalWidth/runner.naturalHeight:1;
+  const compact=Math.min(H*.205,W*.31,192,Math.min(W*.155,110)/ratio);
+  return (compact+Math.min(H*.245,W*.39,240))*.5;
+}
+function runnerTexture(img,h,ratio){
+  const scale=Math.min(1,h*ratio*1.25/img.naturalHeight);
+  const w=Math.round(img.naturalWidth*scale),height=Math.round(img.naturalHeight*scale);
+  if(texture?.img===img&&texture.w===w&&texture.height===height)return texture.surface;
+  const surface=document.createElement('canvas');
+  surface.width=w;surface.height=height;
+  const c=surface.getContext('2d',{willReadFrequently:true});
+  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+  c.drawImage(img,0,0,w,height);
+  // Once per skin/size, recover fine lines lost in downsampling. Leave alpha edges intact.
+  try{
+    const pixels=c.getImageData(0,0,w,height),out=pixels.data,src=out.slice(),stride=w*4;
+    for(let y=1;y<height-1;y++)for(let x=1;x<w-1;x++){
+      const i=y*stride+x*4;
+      if(Math.min(src[i+3],src[i-1],src[i+7],src[i-stride+3],src[i+stride+3])<240)continue;
+      for(let k=i;k<i+3;k++){
+        const detail=src[k]-(src[k-4]+src[k+4]+src[k-stride]+src[k+stride])*.25;
+        out[k]=src[k]+Math.max(-15,Math.min(15,detail*.55));
+      }
+    }
+    c.putImageData(pixels,0,0);
+  }catch{ /* A drawable source can still be used if pixel readback is disabled. */ }
+  texture={img,w,height,surface};
+  return surface;
+}
+function paintRunner(x,y,h,tilt,stretch,flip){
+  const scale=Math.min(3,Math.max(1,window.devicePixelRatio||1));
+  const w=h*runner.naturalWidth/runner.naturalHeight;
+  const half=Math.ceil((w*.54+h*.13+2)*scale),top=Math.ceil((h*1.04+w*.07+2)*scale);
+  const bottom=Math.ceil((w*.07+2)*scale);
+  if(actor.width!==2*half||actor.height!==top+bottom){
+    actor.width=2*half;actor.height=top+bottom;
+    actor.style.width=actor.width/scale+'px';actor.style.height=actor.height/scale+'px';
+  }
+  const px=Math.round(x*scale)-half,py=Math.round(y*scale)-top;
+  actor.style.transform='translate3d('+px/scale+'px,'+py/scale+'px,0)';
+  if(actor.hidden)actor.hidden=false;
+  const c=actorCtx;
+  c.resetTransform();c.clearRect(0,0,actor.width,actor.height);
+  c.setTransform(scale,0,0,scale,half,top);
+  c.rotate(tilt);c.scale((flip?-1:1)/stretch,stretch);
+  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+  c.drawImage(runnerTexture(runner,h,scale),-w/2,-h,w,h);
+}
 function obstacleReferenceHeight(){return Math.min(H*.245,W*.39,240)}
 function drawObstacle(z,lane,kind){
   const p=project(z,lane);if(p.p<0||p.y>H+60)return;
@@ -434,7 +491,7 @@ function drawJumpVFX(p,h,lift){
   ctx.restore();
 }
 function drawRunner(t){
-  const p=project(0,race.position),h=runner.naturalWidth?Math.min(runnerHeight(),Math.min(W*.155,110)*runner.naturalHeight/runner.naturalWidth):runnerHeight(),active=race.mode==='running';
+  const p=project(0,race.position),h=runnerHeight(),active=race.mode==='running';
   const lift=race.jumpHeight*h*.98;
   const bob=active&&!reduced&&!race.jumping?Math.abs(Math.sin(t*15*(race.speed.units/170)))*h*.026:0;
   const movement=race.lane-race.position,tilt=reduced?0:Math.max(-.10,Math.min(.10,movement*.15))+(active?Math.sin(t*13)*.012:0);
@@ -442,23 +499,22 @@ function drawRunner(t){
   const gl=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,h*.5);gl.addColorStop(0,'#31f0e04b');gl.addColorStop(1,'#30eee000');ellipse(p.x,p.y,h*.47,h*.1,gl);ellipse(p.x,p.y+3,h*.26,h*.065,'#0306169a');
   drawJumpVFX(p,h,lift);
   if(lift>0&&!reduced){const beam=ctx.createLinearGradient(p.x,p.y-lift,p.x,p.y);beam.addColorStop(0,'#3cfedb70');beam.addColorStop(1,'#3cfedb00');ctx.fillStyle=beam;ctx.fillRect(p.x-h*.09,p.y-lift,h*.18,lift);ellipse(p.x,p.y,h*.22,h*.045,'#5cfff850')}
-  ctx.save();ctx.translate(p.x,p.y-bob-lift);ctx.rotate(tilt);
   if(runner.complete&&runner.naturalWidth){
-    // The source sprite is isolated on alpha. A soft bob, sway and alternating lean sell the run cycle.
     const stretch=race.jumping?1-.05*race.jumpHeight:active&&!reduced?1+Math.sin(t*15)*.023:1;
-    ctx.scale(1/stretch,stretch);
-    if(active&&!race.jumping&&!reduced&&Math.sin(t*7.5)<0)ctx.scale(-1,1);
-    ctx.shadowColor='#28dbdf4d';ctx.shadowBlur=quality>.95?5:0;
-    const maxWidth=Math.min(W*.155,110), scale=Math.min(h/runner.naturalHeight,maxWidth/runner.naturalWidth),iw=runner.naturalWidth*scale,ih=runner.naturalHeight*scale;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.drawImage(runner,-iw/2,-ih,iw,ih);
+    paintRunner(p.x,p.y-bob-lift,h,tilt,stretch,active&&!race.jumping&&!reduced&&Math.sin(t*7.5)<0);
   }else{
+    actor.hidden=true;
+    ctx.save();ctx.translate(p.x,p.y-bob-lift);ctx.rotate(tilt);
     ellipse(0,-h*.72,h*.16,h*.17,'#e9be9a');ellipse(0,-h*.84,h*.17,h*.07,'#111827');
     polygon([[-h*.16,-h*.54],[h*.16,-h*.54],[h*.12,-h*.17],[-h*.12,-h*.17]],'#143650','#52eadc',2);line(-h*.05,-h*.2,-h*.1,0,'#34465e',h*.08);line(h*.05,-h*.2,h*.14,0,'#34465e',h*.08);
+    ctx.restore();
   }
-  ctx.restore();
   drawRankBadge(p.x,p.y-bob-lift,h);
 }
 function drawRankBadge(x,y,h){
-  const color=race.difficulty.color,rank=race.level,sz=Math.max(15,h*.105),xx=Math.max(sz*1.25,Math.min(W-sz*1.25,x-h*.51)),yy=y-h*.64;
+  const color=race.difficulty.color,rank=race.level,sz=Math.max(15,h*.105);
+  const gap=Math.max(h*.51,(runner.naturalWidth?runner.naturalWidth/runner.naturalHeight:1)*h*.5+sz+3);
+  const xx=Math.max(sz*1.25,Math.min(W-sz*1.25,x-gap)),yy=y-h*.64;
   ctx.save();ctx.translate(xx,yy);ctx.shadowColor=color;ctx.shadowBlur=quality>.95?4:0;
   polygon([[0,-sz*1.08],[sz*.91,-sz*.62],[sz*.8,sz*.55],[0,sz*1.05],[-sz*.8,sz*.55],[-sz*.91,-sz*.62]],'#121830e8',color,Math.max(1,sz*.075));
   ctx.shadowBlur=0;
@@ -487,6 +543,7 @@ function drawStreaks(t,distance){
 }
 function render(t){
   geometry();
+  if(race.mode==='ready')actor.hidden=true;
   if(race.inBonus){
     drawBonusSpace(t);drawRoad(race.bonus.distance);
     for(let i=race.bonus.rows.length-1;i>=0;i--){const r=race.bonus.rows[i];
