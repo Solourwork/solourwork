@@ -5,6 +5,13 @@
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
-    "run_worker_first": ["/downloads/neon-run/api/*"]
-  }
+    "run_worker_first": [
+      "/downloads/neon-run/api/*"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "NEON_DB"
+    }
+  ]
 }
