@@ -28,8 +28,6 @@ const response=(r,body,status=200)=>{
 const fail=(r,msg,status=400)=>response(r,{ok:false,error:msg},status);
 async function body(req){if(Number(req.headers.get('Content-Length')||0)>100000)throw new Error('too large');const s=await req.text();if(s.length>100000)throw new Error('too large');return JSON.parse(s)}
 async function throttle(env,kind,key,limit){const window=Math.floor(Date.now()/900000),bucket=kind+':'+await hash(key);const x=await env.DB.prepare('INSERT INTO attempts (bucket,window,count) VALUES (?,?,1) ON CONFLICT(bucket) DO UPDATE SET count=CASE WHEN window=excluded.window THEN count+1 ELSE 1 END,window=excluded.window RETURNING count').bind(bucket,window).first();return x.count<=limit}
-// This one-time setup token is a SHA-256 verifier of a random 256-bit key.
-const SETUP_VERIFIER='403b0cd7b05c756af03a7be73cbdb764aeeefc5d97e834f1d1e606d3bf55cc25';
 const SCHEMA=[
  'CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, salt TEXT NOT NULL, password_hash TEXT NOT NULL, snapshot TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, updated INTEGER NOT NULL)',
  'CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, player_id TEXT NOT NULL REFERENCES players(id), expires INTEGER NOT NULL)',
@@ -47,23 +45,10 @@ async function verifyGift(env,id,code){
  const row=await env.DB.prepare('SELECT salt,code_hash FROM gift_codes WHERE id=?').bind(id).first();
  const value=String(code??'');return !!row&&value.length<=128&&eq(await pbk(value,row.salt),row.code_hash);
 }
-async function setupGiftCodes(req,env){
- const b=await body(req),key=String(b.key??'');
- if(!/^[0-9a-f]{64}$/.test(key)||!eq(await hash(key),SETUP_VERIFIER))return fail(req,'未找到接口。',404);
- if(await giftReady(env))return fail(req,'专属赠礼已设置。',409);
- const entries=[];
- for(const id of Object.keys(GIFT)){
-  const code=String(b.codes?.[id]??'');if(code.length<8||code.length>128)return fail(req,'领取码不合法。');
-  const salt=rand();entries.push(env.DB.prepare('INSERT INTO gift_codes(id,salt,code_hash) VALUES(?,?,?)').bind(id,salt,await pbk(code,salt)));
- }
- // The three inserts are atomic, and primary keys prevent any subsequent overwrite.
- try{await env.DB.batch(entries)}catch{return fail(req,'专属赠礼已设置或暂时无法设置。',409)}
- return response(req,{ok:true,giftReady:true});
-}
 async function session(env,req){const token=(req.headers.get('Authorization')||'').match(/^Bearer ([0-9a-f]{64})$/)?.[1];if(!token)return null;return env.DB.prepare('SELECT p.*,s.token_hash FROM sessions s JOIN players p ON p.id=s.player_id WHERE s.token_hash=? AND s.expires>?').bind(await hash(token),Date.now()).first()}
 function serialized(row){return {profile:JSON.parse(row.snapshot),revision:row.revision}}
 async function issue(env,row){const token=rand();await env.DB.prepare('INSERT INTO sessions(token_hash,player_id,expires) VALUES(?,?,?)').bind(await hash(token),row.id,Date.now()+30*86400000).run();return {token,...serialized(row)}}
-const METHODS={health:'GET',rank:'GET',auth:'POST',me:'GET',save:'PUT',gift:'POST',logout:'POST',setup:'POST'};
+const METHODS={health:'GET',rank:'GET',auth:'POST',me:'GET',save:'PUT',gift:'POST',logout:'POST'};
 export default {async fetch(req,bindings){
   const url=new URL(req.url),origin=req.headers.get('Origin');
   const m=url.pathname.match(/^\/downloads\/neon-run\/api\/([^/]+)\/?$/);
@@ -80,7 +65,6 @@ export default {async fetch(req,bindings){
   try{
     await initialize(env.DB);
     if(path==='/health')return response(req,{ok:true,version:55,service:'Neon Run',storage:'solourwork-d1',giftReady:await giftReady(env)});
-    if(path==='/setup')return await setupGiftCodes(req,env);
 
     if(path==='/auth'&&req.method==='POST'){
       const b=await body(req),name=cleanName(b.name),id=name.toLowerCase(),password=String(b.password??'');
