@@ -58,9 +58,13 @@ export function createPlayerUI({data,save,onChanged,onClose,settings,cloud}){
     $('shardCount').textContent=shards+' / '+SHARDS_NEEDED;
     [...$('shardMeter').children].forEach((x,i)=>x.classList.toggle('filled',i<shards));
     $('boxOwned').textContent=owned+' / '+BOX_SKINS.length;
-    $('drawShardBtn').disabled=owned===BOX_SKINS.length||shards>=SHARDS_NEEDED||p.wallet<BOX_COST;
+    $('drawShardBtn').disabled=cloud.isConflict()||owned===BOX_SKINS.length||shards>=SHARDS_NEEDED||p.wallet<BOX_COST;
     $('fuseSkinBtn').disabled=owned===BOX_SKINS.length||shards<SHARDS_NEEDED;
     $('boxNotice').textContent=owned===BOX_SKINS.length?'已集齐所有神话皮肤！':shards===SHARDS_NEEDED?'星核已集齐，可以合成！':p.wallet<BOX_COST?'还差 '+fmt(BOX_COST-p.wallet)+' 积分即可抽取':'每次抽取必得一枚星核碎片';
+    if(cloud.isConflict()){
+      $('boxNotice').textContent=cloud.conflictText();
+      if(shards>=SHARDS_NEEDED)$('boxNotice').textContent+=' 合成前会重新核对。';
+    }
     $('boxGrid').replaceChildren(...BOX_SKINS.map(s=>skinCard(p,s)));
     const gifts=SKINS.filter(s=>s.gift);$('giftGrid').replaceChildren(...gifts.map(s=>skinCard(p,s)));
     const mine=gifts.find(s=>p.id==='cloud:'+s.gift);
@@ -68,6 +72,7 @@ export function createPlayerUI({data,save,onChanged,onClose,settings,cloud}){
     $('giftStatus').textContent=mine&&p.skins.includes(mine.id)?'你的作者赠礼已永久领取。':mine&&cloud.isOnline()?'专属赠礼待领取，无需积分。':'请先登录 Amy、Alan 或 Dad 的对应云端档案。';
   }
   $('drawShardBtn').addEventListener('click',()=>{
+    if(cloud.isConflict()){renderBox(active());return}
     const r=drawShard(active());if(r.ok){persist(r.reason);$('boxNotice').textContent=r.reason;$('shardMeter').classList.remove('pulse');requestAnimationFrame(()=>$('shardMeter').classList.add('pulse'))}else msg(r.reason,true);
   });
   function showReveal(skin){
@@ -136,18 +141,18 @@ export function createPlayerUI({data,save,onChanged,onClose,settings,cloud}){
     if(name.length<2||password.length<8){msg('请输入至少 2 字的玩家名和至少 8 位的密码。',true);return}
     if(register&&['amy','alan','dad'].includes(name.toLowerCase())&&!enrollmentCode){msg('首次注册专属玩家需填写领取码。',true);$('cloudEnrollment').focus();return}
     await cloudAction(async()=>{msg(register?'正在注册并上传档案…':'正在登录…');
-      const p=await cloud.auth(name,password,register,enrollmentCode);$('cloudPassword').value='';$('cloudEnrollment').value='';$('cloudName').value='';render();msg(p.name+' · 云端档案已连接');
+      const p=await cloud.auth(name,password,register,enrollmentCode);$('cloudPassword').value='';$('cloudEnrollment').value='';$('cloudName').value='';render();msg(cloud.isConflict()?cloud.conflictText():p.name+' · 云端档案已连接',cloud.isConflict());
     });
   }
   function updateEnrollment(){const special=['amy','alan','dad'].includes($('cloudName').value.normalize('NFKC').trim().toLowerCase());$('cloudEnrollment').classList.toggle('hidden',!special);$('cloudEnrollmentLabel').classList.toggle('hidden',!special)}
   $('cloudName').addEventListener('input',updateEnrollment);
   $('cloudForm').addEventListener('submit',e=>{e.preventDefault();login(false)});
   $('cloudRegister').addEventListener('click',()=>login(true));
-  $('cloudSync').addEventListener('click',()=>cloudAction(async()=>{await cloud.sync();await cloud.refresh();render();msg(cloud.status(),cloud.isConflict())}));
-  $('cloudResolve').addEventListener('click',()=>cloudAction(async()=>{await cloud.useCloud();render();msg('已下载最新云端档案；本机冲突版本另存为本地备份。')}));
+  $('cloudSync').addEventListener('click',()=>cloudAction(async()=>{await cloud.refresh();render();msg(cloud.status(),cloud.isConflict())}));
+  $('cloudResolve').addEventListener('click',()=>cloudAction(async()=>{if(await cloud.useCloud()){render();msg('已切换到云端档案，本机进度已另存为备份。')}}));
   $('cloudLogout').addEventListener('click',()=>cloudAction(async()=>{await cloud.logout();render();msg('已退出云端。')}));
   $('giftForm').addEventListener('submit',e=>{e.preventDefault();cloudAction(async()=>{const code=$('giftCode').value;const result=await cloud.gift(code);$('giftCode').value='';render();if(result.already)msg('你已经领取了此赠礼。');else{msg('作者赠礼已永久解锁！');showReveal(skinFor(result.gift))}})});
-  function cloudStatus(){if(open){$('cloudStatus').textContent=cloud.status();$('cloudResolve').classList.toggle('hidden',!cloud.isConflict());if(panel==='profile')renderCloud()}}
+  function cloudStatus(){if(open){$('cloudStatus').textContent=cloud.status();$('cloudResolve').classList.toggle('hidden',!cloud.isConflict());if(panel==='profile')renderCloud();if(panel==='box'&&!fusing&&(cloud.isConflict()||cloud.status()==='云端已同步'))renderBox(active())}}
   $('rankDifficulty').addEventListener('change',render);$('rankMode').addEventListener('change',render);
   document.querySelectorAll('[data-panel]').forEach(b=>b.addEventListener('click',()=>selectPage(b.dataset.panel)));
   $('centerClose').addEventListener('click',close);

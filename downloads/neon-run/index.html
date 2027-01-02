@@ -154,7 +154,7 @@
               <div class="cloud-panel"><h3>云端档案</h3><p id="cloudStatus" class="cloud-status" role="status">未登录 · 本机档案</p>
               <form id="cloudForm" class="profile-form"><label for="cloudName">云端玩家名</label><input id="cloudName" maxlength="24" autocomplete="username" placeholder="例如 Amy" required><label for="cloudPassword">云端登录密码</label><input type="password" id="cloudPassword" minlength="8" maxlength="128" autocomplete="current-password" required placeholder="至少 8 位"><label for="cloudEnrollment" id="cloudEnrollmentLabel" class="hidden">作者专属领取码（首次注册）</label><input type="password" id="cloudEnrollment" autocomplete="off" class="hidden" maxlength="128" placeholder="首次注册对应的专属码"><div class="form-buttons"><button type="submit" class="mini-primary">登录云端</button><button type="button" id="cloudRegister" class="mini-secondary">注册并上传</button></div></form>
               <div class="form-buttons cloud-connected hidden" id="cloudConnected"><button type="button" id="cloudSync" class="mini-primary">立即同步</button><button type="button" id="cloudLogout" class="mini-secondary">退出云端</button></div>
-              <button type="button" id="cloudResolve" class="mini-secondary hidden">下载云端版本（保留本地备份）</button><p class="muted-copy">其他设备使用同一玩家名和密码登录。昵称与最佳成绩会出现在在线排行，密码和档案详情不公开。</p></div>
+              <button type="button" id="cloudResolve" class="mini-secondary hidden">仅使用云端版本（本机另存备份）</button><p class="muted-copy">其他设备使用同一玩家名和密码登录。昵称与最佳成绩会出现在在线排行，密码和档案详情不公开。</p></div>
             </aside>
             <div class="profile-details">
               <div class="profile-hero"><img id="profileHero" src="./runner.webp" alt=""><div><h3 id="profileName">默认玩家</h3><p id="profileSkin">专属跑者</p><span class="profile-local" id="profileStorage">本机档案</span></div></div>
@@ -204,6 +204,6 @@
   <div class="countdown hidden" id="countdown"></div>
   <div class="sr-only" id="status" role="status"></div>
 </main>
-<script type="module" src="./game.js?v=57"></script>
+<script type="module" src="./game.js?v=571"></script>
 </body>
 </html>

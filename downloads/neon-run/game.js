@@ -1,8 +1,8 @@
 import {Race,EMERGENCY_COST,DOUBLE_TAP_MS,FAR,BONUS_SECONDS,BONUS_CHIP,JUMP_DURATION,DIFFICULTIES,CHALLENGES,OBSTACLES,ITEMS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=57';
 import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=57';
-import {createPlayerUI} from './player-ui.js?v=57';
+import {createPlayerUI} from './player-ui.js?v=571';
 import {GameAudio,themeFor} from './audio.js?v=52';
-import {createCloud} from './cloud.js?v=57';
+import {createCloud} from './cloud.js?v=571';
 const sound=new GameAudio();
 const $=id=>document.getElementById(id);
 let storage;
