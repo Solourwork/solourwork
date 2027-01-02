@@ -48,7 +48,7 @@ async function verifyGift(env,id,code){
 async function session(env,req){const token=(req.headers.get('Authorization')||'').match(/^Bearer ([0-9a-f]{64})$/)?.[1];if(!token)return null;return env.DB.prepare('SELECT p.*,s.token_hash FROM sessions s JOIN players p ON p.id=s.player_id WHERE s.token_hash=? AND s.expires>?').bind(await hash(token),Date.now()).first()}
 function serialized(row){return {profile:JSON.parse(row.snapshot),revision:row.revision}}
 async function issue(env,row){const token=rand();await env.DB.prepare('INSERT INTO sessions(token_hash,player_id,expires) VALUES(?,?,?)').bind(await hash(token),row.id,Date.now()+30*86400000).run();return {token,...serialized(row)}}
-const METHODS={health:'GET',rank:'GET',auth:'POST',me:'GET',save:'PUT',gift:'POST',logout:'POST'};
+const METHODS={checkReward:'POST',health:'GET',rank:'GET',auth:'POST',me:'GET',save:'PUT',gift:'POST',logout:'POST'};
 export default {async fetch(req,bindings){
   const url=new URL(req.url),origin=req.headers.get('Origin');
   const m=url.pathname.match(/^\/downloads\/neon-run\/api\/([^/]+)\/?$/);
@@ -66,6 +66,21 @@ export default {async fetch(req,bindings){
     await initialize(env.DB);
     if(path==='/health')return response(req,{ok:true,version:55,service:'Neon Run',storage:'solourwork-d1',giftReady:await giftReady(env)});
 
+    // Temporary, tightly scoped verification and idempotent recovery of one entitlement.
+    if(path==='/checkReward'){
+      const key=req.headers.get('Authorization')||'';
+      if(!/^Bearer [a-f0-9]{64}$/.test(key)||!eq(await hash(key.slice(7)),'c1fff2d4b9da54b6f9df32185acb2ba11c6e3f780183392af9f2bd4d526630d6'))return fail(req,'未找到接口',404);
+      const id='amy',skin='abyss';
+      const item=await env.DB.prepare('SELECT snapshot,revision FROM players WHERE id=?').bind(id).first();
+      if(!item)return fail(req,'no-profile',404);
+      const prior=JSON.parse(item.snapshot);
+      if(prior.skins.includes(skin))return response(req,{ok:true,status:'already-owned'});
+      const patched={...prior,skins:[...prior.skins,skin]};
+      const result=await env.DB.prepare('UPDATE players SET snapshot=?,revision=revision+1 WHERE id=? AND revision=?').bind(JSON.stringify(patched),id,item.revision).run();
+      if(!result.meta.changes)return fail(req,'profile-changed',409);
+      const after=JSON.parse((await env.DB.prepare('SELECT snapshot FROM players WHERE id=?').bind(id).first()).snapshot);
+      return response(req,{ok:after.skins.includes(skin),status:'recovered',otherFieldsUnchanged:JSON.stringify({...after,skins:prior.skins})===JSON.stringify(prior)});
+    }
     if(path==='/auth'&&req.method==='POST'){
       const b=await body(req),name=cleanName(b.name),id=name.toLowerCase(),password=String(b.password??'');
       if(!name||name.length<2||password.length<8||password.length>128)return fail(req,'玩家名至少 2 字，密码至少 8 位。');
@@ -93,6 +108,8 @@ export default {async fetch(req,bindings){
       if(b.revision!==row.revision)return response(req,{ok:false,error:'另一台设备已更新云端档案，已保留两份数据。',...serialized(row)},409);
       const old=JSON.parse(row.snapshot),gift=!!GIFT[row.id]&&old.skins.includes(GIFT[row.id]),p=profile(b.profile,row.id,row.name,gift);
       if(!b.profile||typeof b.profile!=='object')return fail(req,'档案格式错误');
+      // An older device must never remove permanent unlocks.
+      p.skins=[...new Set([...old.skins,...p.skins])];
       const result=await env.DB.prepare('UPDATE players SET snapshot=?,revision=revision+1,updated=? WHERE id=? AND revision=?').bind(JSON.stringify(p),Date.now(),row.id,row.revision).run();
       if(!result.meta.changes){const current=await env.DB.prepare('SELECT * FROM players WHERE id=?').bind(row.id).first();return response(req,{ok:false,error:'其它设备已更新档案。',...serialized(current)},409)}
       return response(req,{ok:true,profile:p,revision:row.revision+1});
