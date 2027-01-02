@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080b19"/>
 <meta name="description" content="霓虹疾跑：在赛博朋克知识之路上奔跑，四档难度，两种闯关模式，玩家档案、分级皮肤、星核盲盒、道具及黑洞疯狂积分挑战。"/>
 <title>霓虹疾跑 · NEON RUN</title>
-<link rel="stylesheet" href="./style.css?v=52.1">
+<link rel="stylesheet" href="./style.css?v=57">
 </head>
 <body>
 <main class="game" id="game" tabindex="-1">
@@ -40,7 +40,7 @@
   <div class="item-flash" id="itemFlash" aria-hidden="true"></div>
   <div class="inventory" aria-label="道具栏">
     <button class="item-slot" id="rulerBtn" data-action="ruler" aria-label="使用教尺，Q 键" disabled><kbd>Q</kbd><img src="./ruler.webp" alt=""><span><strong>教尺</strong><small>清除 1 个</small></span><b id="rulerCount">0</b></button>
-    <button class="item-slot" id="bombBtn" data-action="bomb" aria-label="使用能量炸弹，E 键" disabled><kbd>E</kbd><i class="bomb-orb" aria-hidden="true">ϟ</i><span><strong>能量炸弹</strong><small>清屏</small></span><b id="bombCount">0</b></button>
+    <button class="item-slot" id="bombBtn" data-action="bomb" aria-label="使用能量炸弹，E 键" disabled><kbd id="bombKey">E</kbd><i class="bomb-orb" aria-hidden="true">ϟ</i><span><strong id="bombTitle">能量炸弹</strong><small id="bombHint">清屏</small></span><b id="bombCount">0</b></button>
   </div>
   <div class="lane-hud" aria-hidden="true"><i></i><i class="active"></i><i></i></div>
   <footer class="controls">
@@ -93,7 +93,7 @@
         </div>
         <p class="objective" id="objective">变道或跳过障碍，坚持 1 分钟即可过关。</p>
         <button class="primary start-button" id="startBtn"><span class="play-triangle"></span><span id="startLabel">开始第 1 关</span></button>
-        <div class="menu-hint">← → 变道　↑ 跳跃　Q 教尺　E 炸弹</div>
+        <div class="menu-hint">← → 变道　↑ 跳跃　Q 教尺　E 炸弹　双击 E 应急</div>
       </div>
       <div class="character-showcase">
         <div class="character-glow"></div>
@@ -102,7 +102,7 @@
         <div class="knowledge-guide">
           <div class="knowledge-rule"><div class="book-preview"><img src="./shelf.webp" alt=""></div><div><strong>避开障碍 · 收集知识芯片</strong><small>每个障碍 +10 分 · 芯片 +20 分</small></div></div>
           <div class="knowledge-rule"><div class="book-preview"><img src="./ruler.webp" alt=""></div><div><strong><kbd>Q</kbd> 教尺</strong><small>优先清除当前赛道最近的障碍</small></div></div>
-          <div class="knowledge-rule"><div class="chip-preview"><i class="bomb-orb" aria-hidden="true">ϟ</i></div><div><strong><kbd>E</kbd> 能量炸弹</strong><small>稀有道具 · 一键清除屏幕中所有障碍</small></div></div>
+          <div class="knowledge-rule"><div class="chip-preview"><i class="bomb-orb" aria-hidden="true">ϟ</i></div><div><strong><kbd>E</kbd> 能量炸弹</strong><small>无炸弹时双击 E 清屏 · 消耗 1,000 钱包积分</small></div></div>
           <div class="knowledge-rule"><div class="chip-preview"><i class="portal-preview" aria-hidden="true"></i></div><div><strong>黑洞 · 疯狂积分</strong><small>第一关1个，之后最多2个 · 20 秒 · 炸弹致命</small></div></div>
         </div>
       </div>
@@ -204,6 +204,6 @@
   <div class="countdown hidden" id="countdown"></div>
   <div class="sr-only" id="status" role="status"></div>
 </main>
-<script type="module" src="./game.js?v=56"></script>
+<script type="module" src="./game.js?v=57"></script>
 </body>
 </html>

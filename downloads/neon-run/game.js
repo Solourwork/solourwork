@@ -1,8 +1,8 @@
-import {Race,FAR,BONUS_SECONDS,BONUS_CHIP,JUMP_DURATION,DIFFICULTIES,CHALLENGES,OBSTACLES,ITEMS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=52';
-import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=52';
-import {createPlayerUI} from './player-ui.js?v=52';
+import {Race,EMERGENCY_COST,DOUBLE_TAP_MS,FAR,BONUS_SECONDS,BONUS_CHIP,JUMP_DURATION,DIFFICULTIES,CHALLENGES,OBSTACLES,ITEMS,stageTarget,progressKey,normalizeSettings} from './engine.js?v=57';
+import {SKINS,WORLDS,PROFILE_KEY,initProfiles,recordRun,ranking,skinFor,worldFor} from './profiles.js?v=57';
+import {createPlayerUI} from './player-ui.js?v=57';
 import {GameAudio,themeFor} from './audio.js?v=52';
-import {createCloud} from './cloud.js?v=55';
+import {createCloud} from './cloud.js?v=57';
 const sound=new GameAudio();
 const $=id=>document.getElementById(id);
 let storage;
@@ -117,7 +117,7 @@ function result(){
   sound.finish(race.mode);
   const s=race.settings,p=active(),earned=recordRun(p,race),saved=saveProfiles();syncBest();
   const win=race.mode==='won',card=$('result').querySelector('.result-card'),next={...s,stage:s.stage+1};
-  $('walletReward').textContent='本局获得 +'+earned.toLocaleString('zh-CN')+' 钱包积分'+(win?'（含通关奖励 50）':'')+' · 余额 '+p.wallet.toLocaleString('zh-CN')+(saved?'':' · 未能持久保存，请导出档案');
+  $('walletReward').textContent='本局获得 +'+earned.toLocaleString('zh-CN')+' 钱包积分'+(win?'（含通关奖励 50）':'')+(race.emergencySpent?' · 大招支出 −'+race.emergencySpent.toLocaleString('zh-CN'):'')+' · 余额 '+p.wallet.toLocaleString('zh-CN')+(saved?'':' · 未能持久保存，请导出档案');
   $('resultRankBtn').textContent='查看云端排行榜';
   card.classList.toggle('win',win);card.classList.toggle('lose',!win);
   $('resultSymbol').textContent=win?'✓':'!';
@@ -142,11 +142,18 @@ function action(a){
   if(a==='jump'){if(race.inBonus)note('黑洞中仅可左右变道');else if(race.jump())renderDirty=true}
   if(a==='ruler'||a==='bomb'){
     if(race.inBonus){note('黑洞中无法使用道具');return}
-    const result=race.useItem(a);
+    const result=a==='bomb'?race.pressBomb(active(),performance.now()):race.useItem('ruler');
     if(result.ok){
-      note(ITEMS[a].name+' · 清除 '+result.count+' 个障碍 +'+result.count*10+' 分');
-      const f=$('itemFlash');f.className='item-flash '+a;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>f.className='item-flash',280);
-    }else if(race.inventory[a]>0)note('前方没有可清除的障碍');
+      const item=result.item||a;
+      if(item==='emergency'){
+        const saved=saveProfiles();
+        if(cloud.isOnline())void cloud.sync();
+        note('星核爆发 · −1,000 分 · 清除 '+result.count+' 个'+(saved?'':' · 本机保存失败'));
+      }else note(ITEMS[item].name+' · 清除 '+result.count+' 个障碍 +'+result.count*10+' 分');
+      const f=$('itemFlash');f.className='item-flash '+item;
+      clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>f.className='item-flash',item==='emergency'?650:280);
+    }else if(result.reason==='funds')note('星核爆发需要 1,000 钱包积分 · 余额不足');
+    else if(result.reason!=='armed')note('前方没有可清除的障碍');
   }
   updateHUD();
 }
@@ -197,9 +204,20 @@ function updateHUD(){
   [...$('speedBars').children].forEach((b,i)=>b.classList.toggle('on',i<=race.level));
   [...document.querySelector('.lane-hud').children].forEach((b,i)=>b.classList.toggle('active',i===race.lane));
   $('pauseBtn').disabled=race.mode!=='running'&&race.mode!=='paused';
-  for(const item of Object.keys(ITEMS)){
-    $(item+'Count').textContent=race.inventory[item];$(item+'Btn').disabled=race.mode!=='running'||race.inBonus||race.inventory[item]===0;
-  }
+  $('rulerCount').textContent=race.inventory.ruler;
+  const blocked=race.mode!=='running'||race.inBonus;
+  $('rulerBtn').disabled=blocked||!race.inventory.ruler;
+  const bomb=$('bombBtn'),empty=race.inventory.bomb===0,afford=active().wallet>=EMERGENCY_COST;
+  const armed=empty&&afford&&!blocked&&race.bombTap!==null&&performance.now()-race.bombTap<=DOUBLE_TAP_MS;
+  bomb.disabled=blocked;
+  bomb.classList.toggle('ultimate',empty);
+  bomb.classList.toggle('unfunded',empty&&!afford);
+  bomb.classList.toggle('primed',armed);
+  setText('bombKey',empty?'E ×2':'E');
+  setText('bombTitle',!empty?'能量炸弹':armed?'再按一次':'星核爆发');
+  setText('bombHint',!empty?'一键清屏':!afford?'积分不足':'双击清屏');
+  setText('bombCount',empty?'−1,000':String(race.inventory.bomb));
+  bomb.setAttribute('aria-label',!empty?'使用能量炸弹，按 E 清屏':armed?'再按一次 E 消耗一千钱包积分清屏':'星核爆发，双击 E 清屏，消耗一千钱包积分'+(afford?'':'，积分不足'));
   const bonus=race.inBonus;
   $('game').classList.toggle('bonus-active',bonus);
   $('bonusBanner').classList.toggle('hidden',!bonus||race.mode==='lost'||race.mode==='paused');
@@ -420,13 +438,120 @@ function drawBonusSpace(t){
   const ring=Math.min(W,H)*.13;
   for(let i=0;i<5;i++){const rr=ring*(.56+i*.30);ctx.beginPath();ctx.ellipse(cx,horizon,rr,rr*.54,0,0,Math.PI*2);ctx.strokeStyle='#d2a0ff'+(i%2?'50':'32');ctx.lineWidth=2;ctx.stroke()}
 }
+// Prismatic emergency burst: three lane lances, a segmented solar disc and flying shards.
+function spark(x,y,r,color){
+  const a=r*.21;polygon([[x,y-r],[x+a,y-a],[x+r*.74,y],[x+a,y+a],[x,y+r],[x-a,y+a],[x-r*.74,y],[x-a,y-a]],color);
+}
+function drawNova(origin,k,points){
+  ctx.save();
+  const ease=1-(1-k)**3,fade=(1-k)**1.4,unit=Math.min(W,H);
+  const cx=origin.x,cy=origin.y-runnerHeight()*.46;
+  ctx.globalCompositeOperation='lighter';
+  ctx.globalAlpha=fade*(reduced?.28:.91);
+  const r=unit*(.045+ease*(reduced?.24:.82));
+  const halo=ctx.createRadialGradient(cx,cy,0,cx,cy,r);
+  halo.addColorStop(0,'#fff5ac44');halo.addColorStop(.54,'#ff712615');halo.addColorStop(.91,'#fe932338');halo.addColorStop(1,'#ff713200');
+  ellipse(cx,cy,r,r,halo);
+  for(let j=0;j<3;j++){
+    const radius=r*(1-j*.135);
+    const n=j===0?1:12;
+    ctx.lineWidth=(j?3:6)*fade+.65;
+    ctx.strokeStyle=['#fff7ce','#ff922d','#73fff8'][j];
+    for(let i=0;i<n;i++){
+      const angle=i*2*Math.PI/n+ease*(j===1?1:-1);
+      ctx.beginPath();ctx.arc(cx,cy,radius,angle,angle+(n===1?2*Math.PI:.39));ctx.stroke();
+    }
+  }
+  if(!reduced){
+    for(let l=0;l<3;l++){
+      const foot=project(-58,l),head=project(FAR,l),half=unit*.053*fade;
+      polygon([[foot.x-half,foot.y],[head.x,head.y],[foot.x+half,foot.y]],l===1?'#ffe09042':'#60ffe947');
+      line(foot.x,foot.y,head.x,head.y,'#fff0a8',Math.max(.5,4*fade));
+    }
+    for(const point of points){
+      if(point.at-race.distance < -90)continue;
+      const p=project(point.at-race.distance,point.lane);
+      const y=p.y-unit*.04*p.scale;
+      line(cx,cy,p.x,y,'#ffae3f55',8*fade);line(cx,cy,p.x,y,'#fff9dd',1.8*fade);
+      spark(p.x,y,unit*.058*fade,'#fff7b8');
+    }
+    const n=quality<.8?18:36;
+    for(let i=0;i<n;i++){
+      const a=i*2.39996,dx=Math.cos(a),dy=Math.sin(a),d=r*(.46+(i%7)*.135);
+      const x=cx+dx*d,y=cy+dy*d,tail=unit*(.01+.095*fade);
+      line(x,y,x-dx*tail,y-dy*tail,i%3?'#ffb34b':'#5cfff2',1.2+(i%4));
+      if(i%3===0)spark(x,y,unit*.013*fade,'#fff9df');
+    }
+  }
+  ctx.restore();
+}
+function drawMythicJump(p,h,lift,age,phase,landing,skin){
+  const x=p.x,y=p.y-lift,cy=y-h*.48,fade=landing?Math.max(0,1-(age-JUMP_DURATION)/.24):1;
+  const power=landing?fade:Math.sin(phase*Math.PI),color=skin.color;
+  ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=fade*.87;
+  const ring=(xx,yy,rx,ry,angle,col,width)=>{
+    ctx.strokeStyle=col;ctx.lineWidth=width;ctx.beginPath();ctx.ellipse(xx,yy,rx,ry,angle,0,Math.PI*2);ctx.stroke();
+  };
+  const radius=h*(.22+.49*(landing?1-fade:Math.min(1,phase*4)));
+  ring(x,p.y,radius,radius*.23,0,color,2.5);
+  ring(x,p.y,radius*.79,radius*.17,0,'#fff4db',1.2);
+  if(reduced){ctx.restore();return}
+  if(!landing){
+    for(const side of [-1,1]){
+      const g=ctx.createLinearGradient(x,y,x,p.y);
+      g.addColorStop(0,color+'bb');g.addColorStop(1,color+'00');
+      ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x+side*h*.19,y-h*.12);
+      ctx.quadraticCurveTo(x+side*h*.59,cy+lift*.92,x+side*h*.11,p.y);
+      ctx.quadraticCurveTo(x+side*h*.25,y+lift*.47,x+side*h*.04,y-h*.06);ctx.fill();
+    }
+    ctx.globalAlpha=.96*power;
+    if(skin.id==='abyss'){
+      // Orbiting violet stars and a crown above the runner.
+      for(const side of [-1,1])ring(x,cy,h*.57,h*.17,side*(.38+.22*phase),side===1?color:'#7fc5ff',2);
+      for(let i=0;i<6;i++){
+        const a=age*5+i*Math.PI/3;
+        spark(x+h*.52*Math.cos(a),cy+h*.31*Math.sin(a*2),h*.044,'#fbe5ff');
+      }
+      ctx.save();ctx.translate(x,y-h*1.06);ctx.scale(h*.125,h*.125);
+      polygon([[-1,-.62],[-.43,-.12],[0,-.95],[.43,-.12],[1,-.62],[.76,.35],[-.76,.35]],'#be81ff99','#ffedb3',.085);
+      ctx.restore();
+    }else if(skin.id==='phoenix'){
+      for(const side of [-1,1])for(let i=0;i<6;i++){
+        const xx=x+side*h*(.74-i*.055),yy=cy+h*(-.54+i*.139);
+        polygon([[x,cy+h*.36],[xx,yy],[xx-side*h*.08,yy+h*.18],[x+side*h*.12,cy+h*.4]],i%2?'#ff5d227a':'#ffab287a','#ffd477',1.2);
+      }
+    }else if(skin.id==='chrono'){
+      ring(x,cy,h*.59,h*.59,0,color,1.5);
+      for(let i=0;i<24;i++){
+        const a=age*1.7+i*Math.PI/12,dx=Math.cos(a)*h,dy=Math.sin(a)*h;
+        line(x+dx*.53,cy+dy*.53,x+dx*.6,cy+dy*.6,i%3?'#89f7ff':'#fffbd8',i%3?1:3);
+      }
+      line(x,cy,x+h*.5*Math.sin(age*7),cy-h*.5*Math.cos(age*7),'#fffacb',2.5);
+    }else{
+      for(let j=0;j<3;j++){
+        const a=age*4+j*2.09;
+        ring(x,cy,h*.62,h*.25,a,[color,'#74b7ff','#ff92de'][j],2);
+        spark(x+h*.62*Math.cos(a),cy+h*.62*Math.sin(a),h*.052,'#ffedff');
+      }
+    }
+  }
+  const n=quality<.8?9:18;
+  for(let i=0;i<n;i++){
+    const f=(age*1.45+i*.618)%1,d=h*(.13+.47*f),a=i*2.4+phase;
+    const yy=landing?p.y-h*.5*f:p.y-f*(lift+h*.92);
+    ctx.globalAlpha=fade*(1-f);
+    spark(x+Math.sin(a)*d,yy,h*(.018+.025*(1-f)),i%3?color:'#fff6dc');
+  }
+  ctx.restore();
+}
 function drawEffect(){
   if(!race.effect)return;
   const {item,start,points}=race.effect,age=race.elapsed-start,duration=.95;
   if(age>duration)return;
-  const k=Math.min(1,age/duration),fade=1-k,color=item==='ruler'?'#78fff5':'#c98aff';
+  const k=Math.min(1,age/duration),fade=1-k,color=item==='ruler'?'#78fff5':item==='emergency'?'#ffc75a':'#c98aff';
   const origin=project(0,race.position);
   ctx.save();ctx.globalAlpha=fade;
+  if(item==='emergency')drawNova(origin,k,points);
   if(item==='bomb'){
     // One screen-wide expanding shock ring; keep the road and next obstacle visible.
     const rr=Math.max(W,H)*(.06+k*.92),cy=H*.63;
@@ -465,6 +590,8 @@ function drawJumpVFX(p,h,lift){
   if(!Number.isFinite(age)||age<0||age>JUMP_DURATION+.24)return;
   const phase=Math.min(1,age/JUMP_DURATION),landing=age>=JUMP_DURATION,landAge=age-JUMP_DURATION;
   ctx.save();
+  const skin=skinFor(active().skin);
+  if(skin.box||skin.gift){drawMythicJump(p,h,lift,age,phase,landing,skin);ctx.restore();return}
   // A take-off and landing ring plus a luminous curved trail; these are cosmetic, not collision bounds.
   const kick=landing?Math.min(1,landAge/.24):Math.min(1,age/.32);
   ctx.globalAlpha=landing?(1-kick)*.8:(1-kick)*.65;

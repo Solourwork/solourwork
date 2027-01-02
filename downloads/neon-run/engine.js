@@ -11,6 +11,7 @@ export const OBSTACLES=Object.freeze([{id:'books',name:'书堆'},{id:'shelf',nam
 export const PICKUP_CYCLE=48;
 // Exactly three rulers and one bomb per complete 48-row block.
 export const pickupForRow=n=>{const slot=((n-1)%PICKUP_CYCLE)+1;return [6,20,34].includes(slot)?'ruler':slot===44?'bomb':'chip'};
+export const EMERGENCY_COST=1000,DOUBLE_TAP_MS=350;
 export const ITEMS=Object.freeze({ruler:{name:'教尺',cap:2,key:'Q'},bomb:{name:'能量炸弹',cap:1,key:'E'}});
 export const BONUS_SECONDS=20,BONUS_CHIP=40,BONUS_WAVES=20;
 export const SCORE_BOOK=10,SCORE_CHIP=20,FAR=1100,JUMP_DURATION=.95;
@@ -42,7 +43,7 @@ export class Race {
   reset(settings=this.settings){
     this.settings=normalizeSettings(settings);this.mode='ready';this.elapsed=0;this.distance=0;this.coins=0;
     this.score=0;this.passedBooks=0;this.jumpStarted=-Infinity;this.lane=1;this.position=1;this.rows=[];this.lastRow=0;this.rowCount=0;
-    this.inventory={ruler:0,bomb:0};this.lastPickup=null;this.pickupCounter=0;this.effect=null;
+    this.bombTap=null;this.emergencySpent=0;this.inventory={ruler:0,bomb:0};this.lastPickup=null;this.pickupCounter=0;this.effect=null;
     this.flash=0;this.reason='';this.jumpCounter=0;this.portals=[];this.bonus=null;this.bonusEvent=0;this.fill();
   }
   get difficulty(){return DIFFICULTIES[this.settings.difficulty]}
@@ -61,7 +62,7 @@ export class Race {
   get duration(){return this.isTime?this.target:Infinity}
   get progress(){return Math.min(1,(this.isTime?this.elapsed:this.score)/this.target)}
   start(settings=this.settings){this.reset(settings);this.mode='running'}
-  pause(){if(this.mode==='running')this.mode='paused'}
+  pause(){this.bombTap=null;if(this.mode==='running')this.mode='paused'}
   resume(){if(this.mode==='paused')this.mode='running'}
   move(delta){if(this.mode==='running')this.lane=Math.max(0,Math.min(2,this.lane+delta))}
   jump(){if(this.mode!=='running'||this.inBonus||this.jumping)return false;this.jumpStarted=this.elapsed;this.jumpCounter++;return true}
@@ -87,8 +88,29 @@ export class Race {
       this.rows.push({at:this.lastRow,safe,blocked,kinds,collectible,checked:false,collected:false});
     }
   }
+  pressBomb(player,stamp){
+    if(this.mode!=='running'||this.inBonus){this.bombTap=null;return {ok:false,reason:'blocked'}}
+    if(this.inventory.bomb>0){
+      this.bombTap=null;
+      return {...this.useItem('bomb'),item:'bomb'};
+    }
+    if(!player||!Number.isFinite(player.wallet)||player.wallet<EMERGENCY_COST){
+      this.bombTap=null;return {ok:false,reason:'funds'};
+    }
+    const delta=this.bombTap===null?Infinity:stamp-this.bombTap;
+    if(delta<0||delta>DOUBLE_TAP_MS){
+      this.bombTap=stamp;return {ok:false,reason:'armed'};
+    }
+    this.bombTap=null;
+    const result=this.#clearObstacles('emergency');
+    if(result.ok){player.wallet-=EMERGENCY_COST;player.updated=Date.now();this.emergencySpent+=EMERGENCY_COST}
+    return {...result,item:'emergency'};
+  }
   useItem(item){
     if(this.mode!=='running'||this.inBonus||!Object.hasOwn(ITEMS,item)||this.inventory[item]<1)return {ok:false,count:0};
+    return this.#clearObstacles(item);
+  }
+  #clearObstacles(item){
     const visible=this.rows.filter(r=>!r.checked&&r.at>=this.distance&&r.at-this.distance<=FAR&&r.blocked.length).sort((a,b)=>a.at-b.at);
     if(!visible.length)return {ok:false,count:0};
     let targets=[];
@@ -100,13 +122,14 @@ export class Race {
     }else{targets=visible.flatMap(row=>row.blocked.map(lane=>({row,lane})))}
     const points=targets.map(({row,lane})=>({at:row.at,lane,kind:row.kinds?.[lane]??0}));
     for(const {row,lane} of targets)row.blocked=row.blocked.filter(l=>l!==lane);
-    this.inventory[item]--;this.score+=targets.length*SCORE_BOOK;this.passedBooks+=targets.length;
+    if(item!=='emergency')this.inventory[item]--;
+    this.score+=targets.length*SCORE_BOOK;this.passedBooks+=targets.length;
     this.effect={item,start:this.elapsed,points};this.flash=.35;
     if(!this.isTime&&this.score>=this.target)this.mode='won';
     return {ok:true,count:targets.length};
   }
   enterBonus(portal=this.portal){
-    if(!portal)return;portal.checked=true;
+    this.bombTap=null;if(!portal)return;portal.checked=true;
     // A fast, clearly telegraphed twenty-wave course. Each wave has one lethal bomb and two scoring lanes.
     const units=this.speed.units*1.18;
     const rows=Array.from({length:BONUS_WAVES},(_,i)=>{
